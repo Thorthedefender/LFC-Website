@@ -44,7 +44,7 @@ def run(candidate,staff_package):
                     root=Path(temp);staff_root=root/"staff";web_root=root/"web"
                     with LocalStore(StoreConfig(staff_root,"LFC-Staff-System","test")) as staff_store, LocalStore(StoreConfig(web_root,"LFC-Website","test")) as web_store:
                         staff_migrate(staff_store);repo=StaffRepository(staff_store)
-                        self.assertEqual(migrate(web_store)["applied"],[1])
+                        self.assertEqual(migrate(web_store)["applied"],[1,2])
                         self.assertEqual(migrate(web_store)["applied"],[])
                         self.assertTrue(verify_schema(web_store))
                         org,con,venue,e1,e2=[new_id() for _ in range(5)]
