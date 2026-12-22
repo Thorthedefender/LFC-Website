@@ -1,0 +1,11 @@
+{
+  "artifact_sha256": "86e1a975677c5cf26330f36b2903eac905cbe4e84b82f800acdd090d3ceea5a8",
+  "contracts": {
+    "reg-portal-v1.json": "318860b75d376be679a0e3799f2a8719fbedb597044f2cd84fb75a2815b6e58a",
+    "reg-registration-v1.json": "0d1e6cc5e5eea16213e57eff2b383464c2f73405c75c694552f9f9ccdf788768"
+  },
+  "provider": "LFC-Reg-System",
+  "source_commit": "2fe79944b618f0e1bf7f56eddd4f387cfaeafd72",
+  "status": "development-only",
+  "version": "0.1.0-dev.13"
+}

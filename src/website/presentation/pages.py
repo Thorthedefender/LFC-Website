@@ -1,7 +1,7 @@
 """Server-rendered public navigation and denied account shells."""
 from html import escape
 
-PUBLIC_ROUTES = {"/": "Home", "/schedule": "Schedule", "/about": "About LFC"}
+PUBLIC_ROUTES = {"/": "Home", "/schedule": "Schedule", "/about": "About LFC", "/registration": "Tickets"}
 
 
 def layout(path, title, content, *, realm="public", status=None):
