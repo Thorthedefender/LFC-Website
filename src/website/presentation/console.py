@@ -5,6 +5,7 @@ from .registration import hidden
 
 # Commands are selected by vetted UI definitions; owning provider independently authorizes each.
 SECTIONS={
+    "applications":("",()),
     "personnel":("staff.membership.read",("directory",)),
     "shifts":("staff.shift.read",("shifts",)),
     "program":("staff.program.manage",("program-admin",)),
@@ -15,6 +16,8 @@ SECTIONS={
 }
 # Form specifications: owning console operation, then fields and explicit textual purpose.
 FORMS={
+ "applications":[("panel-apply","",("application","title","description","minutes"),"Submit scoped staff panel application"),
+                 ("vendor-apply","",("application","pool","name","kind","booths"),"Submit scoped staff vendor application")],
  "personnel":[("invite-request","staff.membership.grant",("subject","role","expires"),"Request staff invitation"),
               ("invite-approve","staff.membership.grant",("request_id",),"Approve invitation"),
               ("invite-issue","staff.membership.grant",("request_id",),"Issue test invitation"),
@@ -48,7 +51,7 @@ FORMS={
          ("desk-export-approve","reg.export.private",("request_id",),"Approve test roster export"),
          ("desk-export","reg.export.private",("request_id",),"Read approved one-time test export")],
 }
-NUMERIC={"expires","capacity","revision","fee","expected_revision","amount_minor"}
+NUMERIC={"expires","capacity","revision","fee","expected_revision","amount_minor","minutes","booths"}
 BOOL={"approve"}
 
 
