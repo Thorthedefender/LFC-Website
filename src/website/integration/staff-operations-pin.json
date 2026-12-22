@@ -1,0 +1,11 @@
+{
+  "artifact_sha256": "229f47c989f79a239023814ff1dc189b257fe68fdfff08dac962b9fd2ea7ab87",
+  "contracts": {
+    "staff-logistics-v1.json": "c9dc3a5726bbc9ffdfab82cf7ec32dc76f82561f78071f7a963add900d712005",
+    "staff-public-program-v1.json": "ed1dda1861e1e0e99bc82ac53997276ac24447a03e873e72b0b543cd5b7f2204"
+  },
+  "provider": "LFC-Staff-System",
+  "source_commit": "e407c865f001c44142bad5e6432a7ce79a671b4e",
+  "status": "development-only",
+  "version": "0.1.0-dev.12"
+}

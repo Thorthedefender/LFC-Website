@@ -30,7 +30,9 @@ def run(candidate,staff_package):
         from staff_system.integration.website_grants import WebsiteGrantProvider
         from staff_system.integration.website_grants_server import WebsiteGrantServer
         from website.editorial import migrate,verify_schema
-        from website.editorial.authority import EditorialAuthority,StaffGrantClient
+        from website.editorial.authority import EditorialAuthority,StaffGrantClient,Scope
+        from website.integration.staff import PublicStaffClient
+        from staff_system.program import PublicProgramProvider,PublicProgramServer
         from website.editorial.provider import EditorialProvider
         from website.editorial.server import EditorialServer
         from website.runtime import WebsiteRuntime
@@ -49,6 +51,7 @@ def run(candidate,staff_package):
                         scope=EventScope(org,e1);other=EventScope(org,e2)
                         repo.create_organization(org,"Synthetic org");repo.create_convention(org,con,"Synthetic con");repo.create_venue(org,venue,"Synthetic venue")
                         for s in (scope,other):repo.create_edition(s,con,venue,"Synthetic event","2027-01-01T00:00:00.000Z","2027-01-02T00:00:00.000Z")
+                        repo.transition(scope,0,"published")
                         issuer="https://staff.synthetic.invalid";clock=lambda:1000
                         staff_trust=TrustPolicy(issuer,"lfc-staff-api","staff",staff_acr="urn:lfc:test:mfa")
                         web_trust=TrustPolicy(issuer,"lfc-website-api","staff",staff_acr="urn:lfc:test:mfa")
@@ -73,15 +76,17 @@ def run(candidate,staff_package):
                         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-sha256","-nodes","-keyout",str(key),"-out",str(cert),"-days","1","-subj","/CN=synthetic-editorial","-addext","subjectAltName=IP:127.0.0.1","-addext","basicConstraints=critical,CA:TRUE"],check=True,capture_output=True,timeout=20)
                         tls=TlsServerPolicy(cert,key);ctx=ssl.create_default_context(cafile=str(cert))
                         staff_provider=WebsiteGrantProvider(staff_root,staff_trust,staff_issuer,profile="test",clock=clock)
-                        with WebsiteGrantServer(staff_provider,tls,profile="test") as staff_server:
+                        with WebsiteGrantServer(staff_provider,tls,profile="test") as staff_server, PublicProgramServer(PublicProgramProvider(staff_root,profile="test"),tls,profile="test") as pub_server:
                             staff_thread=Thread(target=staff_server.serve_forever,daemon=True);staff_thread.start()
+                            public_thread=Thread(target=pub_server.serve_forever,daemon=True);public_thread.start()
                             try:
                                 client=StaffGrantClient(f"https://127.0.0.1:{staff_server.server_port}",TlsClientPolicy(ca_file=cert),profile="test")
                                 auth=EditorialAuthority(web_trust,web_issuer,client,clock=clock)
                                 provider=EditorialProvider(web_root,auth,profile="test")
+                                staff_public=PublicStaffClient(f"https://127.0.0.1:{pub_server.server_port}",TlsClientPolicy(ca_file=cert),profile="test",scopes=(Scope(org,e1),))
                                 runtime=WebsiteRuntime(Config(profile="test"));runtime.start()
                                 try:
-                                    with EditorialServer(provider,tls,profile="test") as editor_server,LocalServer(0,runtime,tls,assets,web_root) as web_server:
+                                    with EditorialServer(provider,tls,profile="test") as editor_server,LocalServer(0,runtime,tls,assets,web_root,staff_public=staff_public) as web_server:
                                         t1=Thread(target=editor_server.serve_forever,daemon=True);t2=Thread(target=web_server.serve_forever,daemon=True)
                                         t1.start();t2.start()
                                         page=new_id()
@@ -148,7 +153,7 @@ def run(candidate,staff_package):
                                         finally:
                                             editor_server.shutdown();web_server.shutdown();t1.join(3);t2.join(3)
                                 finally:runtime.stop()
-                            finally:staff_server.shutdown();staff_thread.join(3)
+                            finally:staff_server.shutdown();staff_thread.join(3);pub_server.shutdown();public_thread.join(3)
 
         result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(EditorialTests))
         return 0 if result.wasSuccessful() else 1
