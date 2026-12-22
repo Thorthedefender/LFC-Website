@@ -3,12 +3,19 @@ from http.server import HTTPServer,BaseHTTPRequestHandler
 import json
 from lfc_foundation.security import TlsServerPolicy
 
-LANDING=b"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Louisiana Furry Convention | Development</title></head><body><header><h1>Louisiana Furry Convention</h1></header><main><p>Unified public and staff website, development preview.</p><p>Registration and staff access are not yet connected.</p></main></body></html>"""
+from importlib.resources import files
+from .presentation.pages import public_page, restricted_page
+
 
 
 class LocalServer(HTTPServer):
-    def __init__(self,port,runtime,tls=None):
+    def __init__(self,port,runtime,tls=None,assets=None):
         self.runtime=runtime
+        self.assets = {"/assets/theme.css": (files("website.presentation").joinpath("theme.css").read_bytes(),"text/css; charset=utf-8"),
+                       "/assets/navigation.mjs": (files("website.presentation").joinpath("navigation.mjs").read_bytes(),"text/javascript; charset=utf-8")}
+        for name,body in (assets or {}).items():
+            if name in ("js/lfc-presentation/navigation.mjs","js/lfc-presentation/render.mjs"):
+                self.assets["/assets/foundation/"+name.removeprefix("js/")]=(body,"text/javascript; charset=utf-8")
         super().__init__(("127.0.0.1",port),Handler)
         if tls is not None:
             if type(tls) is not TlsServerPolicy:
@@ -31,7 +38,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Referrer-Policy","no-referrer")
-        self.send_header("Content-Security-Policy","default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.send_header("X-Robots-Tag","noindex, nofollow")
         self.send_header("Content-Length",str(len(payload)))
         self.send_header("Connection","close")
@@ -49,9 +56,13 @@ class Handler(BaseHTTPRequestHandler):
             try:code,result=self.server.runtime.report(self.path=="/readyz")
             except Exception:code,result=503,{"code":"NOT_READY"}
             return self._json(code,result)
-        if self.path=="/":return self.respond(200,LANDING,"text/html; charset=utf-8")
+        if self.path in self.server.assets:
+            payload,content_type=self.server.assets[self.path]
+            return self.respond(200,payload,content_type)
+        page=public_page(self.path)
+        if page is not None:return self.respond(200,page,"text/html; charset=utf-8")
         if self.path in ("/staff","/attendee") or self.path.startswith("/staff/") or self.path.startswith("/attendee/"):
-            return self._json(403,{"code":"AUTHENTICATION_UNAVAILABLE"})
+            return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
         return self._json(404,{"code":"NOT_FOUND"})
 
     def do_POST(self):self._json(405,{"code":"METHOD_DENIED"})

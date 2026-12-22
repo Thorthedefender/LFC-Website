@@ -1,0 +1,9 @@
+# Website 002 — Unified responsive presentation
+
+One website, not a separate Staff site. Server-rendered public home and schedule routes use a cohesive responsive LFC-owned CSS theme, semantic header/nav/main/footer, a keyboard skip link, visible focus, current route, headings, bounded readable text, touch-sized links and a mobile wrapping/grid layout. Provisional green palette and text-only brand, not approved event branding. Both attendee access and staff access use explicit separate denied shells until actual authenticated session integration. No protected links, forms, credentials or private data in denied shells. Server checks remain authoritative; hiding navigation is not authorization.
+
+Foundation dev.18 independently pinned shared ZIP is verified before reading the two allowlisted presentation modules. Actual Foundation navigation bytes are served same-origin, consumed by Website progressive enhancement without granting any backend permission. No external UI framework or third-party script. Exact asset routes only, no file path traversal. CSP permits only same-origin style/script, forbids embedding and external form targets; still no-store/noindex development pages.
+
+`python tests/presentation.py /path/to/candidate` checks semantic markup, route-specific status/denial and focus structure, responsive CSS markers, approximate WCAG color contrast for selected tokens, exact served Foundation navigation bytes and executed consumer navigation through Node module harness. `python tests/smoke.py` verifies source/packaged runtime and HTTPS. Actual viewport rendering, keyboard interaction, screen reader/mobile/browser and full accessibility audit remain required. Node experimental vm modules are a development test harness only; not runtime dependency.
+
+Rollback: use verified dev.1 package. No persistent data migration. No production deployment or final product acceptance.

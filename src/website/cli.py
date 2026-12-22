@@ -19,7 +19,7 @@ def main():
     if not 0<=args.port<=65535 or (args.cert is None)!=(args.key is None):
         parser.error("Invalid local listener options")
     try:
-        with verified_foundation(args.foundation_candidate):
+        with verified_foundation(args.foundation_candidate) as (_, assets):
             from lfc_foundation.config import load_config
             from lfc_foundation.security import TlsServerPolicy
             from .runtime import WebsiteRuntime
@@ -32,7 +32,7 @@ def main():
                 if args.command=="doctor":
                     print(json.dumps(runtime.report()[1],sort_keys=True));return 0
                 tls=None if args.cert is None else TlsServerPolicy(args.cert.absolute(),args.key.absolute())
-                with LocalServer(args.port,runtime,tls) as server:
+                with LocalServer(args.port,runtime,tls,assets) as server:
                     print(json.dumps({"service":"LFC-Website","host":"127.0.0.1","port":server.server_port,
                                       "profile":runtime.profile,"scheme":"http" if tls is None else "https"}),flush=True)
                     def stop(_sig,_frame):raise KeyboardInterrupt
