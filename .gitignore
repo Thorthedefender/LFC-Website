@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+dist/
+.venv/
+.env
+*.pem
+*.key
+*.sqlite3*
