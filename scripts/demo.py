@@ -66,7 +66,7 @@ def verify(demo):
         results=list(workers.map(lambda _: request(browser(),"/schedule")[0],range(20)))
     assert results==[200]*20
     cfg=json.loads(demo["windows_config"].read_text())
-    assert cfg["profile"]=="synthetic-test" and cfg["event_id"]==demo["event"]
+    assert cfg["profile"]=="synthetic-test" and cfg["event_id"]==demo["event"] and cfg["fixture_created_epoch_ms"]>0
     from uuid import uuid4
     device=str(uuid4());gateway=cfg["offline_origin"]+f"/staff/v1/orgs/{demo['org']}/events/{demo['event']}/offline-console/{device}/enroll"
     headers={"Authorization":"Bearer "+demo["windows_proofs"]["staff"].read_text(),"X-LFC-Reg-Proof":demo["windows_proofs"]["reg"].read_text(),"Content-Type":"application/json"}

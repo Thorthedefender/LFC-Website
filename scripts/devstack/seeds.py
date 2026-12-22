@@ -1,4 +1,5 @@
 """Synthetic domain setup using actual migrations and owning operations."""
+from time import monotonic,time_ns
 from lfc_foundation.config import Config
 from lfc_foundation.data import LocalStore,StoreConfig
 from lfc_foundation.identity import TrustPolicy,SyntheticAuthority,SubjectBinding
@@ -19,7 +20,7 @@ def secret(token):return SecretValue(token.encode())
 class Fixture:
     def __init__(self,root):
         self.staff_root=root/"staff";self.reg_root=root/"reg";self.web_root=root/"web"
-        self.now=1800000000;self.clock=lambda:self.now
+        self.now=1800000000;self.wall_epoch_ms=time_ns()//1000000;self.started=monotonic();self.clock=lambda:self.now+int(monotonic()-self.started)
         self.org,con,venue,event,self.service_subject,self.service_actor=[new_id() for _ in range(6)]
         self.event=event;self.staff_scope=EventScope(self.org,event);self.reg_scope=RegScope(self.org,event);self.web_scope=Scope(self.org,event)
         staff_issuer="https://staff.synthetic.invalid";acr="urn:lfc:test:mfa"
