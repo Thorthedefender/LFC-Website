@@ -4,11 +4,15 @@ import json
 from lfc_foundation.security import TlsServerPolicy
 
 from importlib.resources import files
-from .presentation.pages import public_page, restricted_page, editorial_page
+from .presentation.pages import public_page, restricted_page, editorial_page, layout
 from .presentation.event_pages import event_page, organization_page
 from .presentation.operations import schedule_page, staff_dashboard
 from .integration.staff import PublicStaffClient
 from .integration.staff_sessions import StaffSessions
+from .integration.attendee_sessions import AttendeeSessions,COOKIE as ATTENDEE_COOKIE
+from .integration.attendee_workflow import dispatch
+from .integration.registration import RegistrationClient
+from .presentation.registration import catalog_page,account_page,receipt_page,badge_page
 import re
 from urllib.parse import urlsplit,parse_qs
 from lfc_foundation.data import LocalStore,StoreConfig
@@ -17,14 +21,22 @@ from .editorial.service import public_view
 
 
 
+def layout_unavailable_registration():
+    return layout("/registration","Ticket availability","<p>No current ticket data. Registration is unavailable.</p>",status="Registration unavailable")
+
+
 class LocalServer(HTTPServer):
-    def __init__(self,port,runtime,tls=None,assets=None,store_root=None,*,staff_public=None,staff_sessions=None):
+    def __init__(self,port,runtime,tls=None,assets=None,store_root=None,*,staff_public=None,staff_sessions=None,registration=None,attendee_sessions=None):
         self.runtime=runtime
         self.store_root=store_root
         if staff_public is not None and type(staff_public) is not PublicStaffClient:raise ValueError("STAFF_PUBLIC_REQUIRED")
         if staff_sessions is not None and (type(staff_sessions) is not StaffSessions or tls is None):raise ValueError("TLS_STAFF_SESSION_REQUIRED")
         self.staff_public,self.staff_sessions=staff_public,staff_sessions
         self.secure=tls is not None
+        if registration is not None and type(registration) is not RegistrationClient:raise ValueError("REG_API_REQUIRED")
+        if attendee_sessions is not None and (type(attendee_sessions) is not AttendeeSessions or tls is None or attendee_sessions.client is not registration):
+            raise ValueError("TLS_ATTENDEE_SESSION_REQUIRED")
+        self.registration,self.attendee_sessions=registration,attendee_sessions
         self.assets = {"/assets/theme.css": (files("website.presentation").joinpath("theme.css").read_bytes(),"text/css; charset=utf-8"),
                        "/assets/navigation.mjs": (files("website.presentation").joinpath("navigation.mjs").read_bytes(),"text/javascript; charset=utf-8")}
         for name,body in (assets or {}).items():
@@ -46,14 +58,15 @@ class Handler(BaseHTTPRequestHandler):
     sys_version=""
     def log_message(self,*args):pass
 
-    def respond(self,code,payload,content_type):
+    def respond(self,code,payload,content_type,*,clear_attendee=False):
         self.send_response(code)
         self.send_header("Content-Type",content_type)
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Referrer-Policy","no-referrer")
-        self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         self.send_header("X-Robots-Tag","noindex, nofollow")
+        if clear_attendee:self.send_header("Set-Cookie","lfc_attendee_session=; Secure; HttpOnly; SameSite=Strict; Path=/attendee; Max-Age=0")
         self.send_header("Content-Length",str(len(payload)))
         self.send_header("Connection","close")
         self.end_headers()
@@ -67,6 +80,20 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Authorization") is not None:
             return self._json(400,{"code":"CREDENTIALS_NOT_ACCEPTED"})
         cookie=self.headers.get("Cookie")
+        if cookie is not None and (self.path=="/attendee" or self.path.startswith("/attendee/")):
+            if not self.server.secure or self.server.attendee_sessions is None or len(self.headers.get_all("Cookie",[]))!=1:
+                return self._json(403,{"code":"DENIED"})
+            session=self.server.attendee_sessions.get(cookie)
+            if session is None:return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
+            try:
+                if self.path=="/attendee":page=self.attendee_page(session)
+                else:
+                    match=re.fullmatch(r"/attendee/orders/([a-f0-9-]{36})",self.path)
+                    if not match:return self._json(404,{"code":"NOT_FOUND"})
+                    value=self.server.registration.receipt(session.token,session.reg_session,match.group(1))
+                    page=receipt_page(value)
+                return self.respond(200,page,"text/html; charset=utf-8")
+            except Exception:return self.respond(503,restricted_page(self.path),"text/html; charset=utf-8")
         if cookie is not None:
             if (not self.server.secure or self.server.staff_sessions is None or self.path not in ("/staff","/staff/operations")
                 or len(self.headers.get_all("Cookie",[]))!=1):
@@ -97,6 +124,10 @@ class Handler(BaseHTTPRequestHandler):
             try:page=schedule_page(view,query.get("room",[""])[0],query.get("zone",["America/Chicago"])[0])
             except ValueError:return self._json(400,{"code":"INVALID_FILTER"})
             return self.respond(200,page,"text/html; charset=utf-8")
+        if self.path=="/registration":
+            if self.server.registration is None:return self.respond(503,layout_unavailable_registration(),"text/html; charset=utf-8")
+            try:return self.respond(200,catalog_page(self.server.registration.catalog()),"text/html; charset=utf-8")
+            except Exception:return self.respond(503,layout_unavailable_registration(),"text/html; charset=utf-8")
         if self.path=="/about":return self.respond(200,organization_page(),"text/html; charset=utf-8")
         event_match=re.fullmatch(r"/events/([a-f0-9-]{36})/([a-f0-9-]{36})(?:/info/([a-z-]{1,40}))?",self.path)
         if event_match:
@@ -131,6 +162,39 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
         return self._json(404,{"code":"NOT_FOUND"})
 
-    def do_POST(self):self._json(405,{"code":"METHOD_DENIED"})
+    def attendee_page(self,session,notice=None):
+        with session.lock:
+            history=self.server.registration.command(session.token,"history",session.bind())
+            catalog=self.server.registration.catalog()
+            return account_page(session,history,catalog,notice=notice)
+
+    def do_POST(self):
+        route=re.fullmatch(r"/attendee/(profile|reserve|checkout|test-payment|badge|logout)",self.path)
+        if not route:return self._json(405,{"code":"METHOD_DENIED"})
+        if (not self.server.secure or self.server.attendee_sessions is None or self.headers.get("Authorization") is not None
+            or len(self.headers.get_all("Cookie",[]))!=1 or self.headers.get("Origin")!=f"https://127.0.0.1:{self.server.server_port}"):
+            return self._json(403,{"code":"DENIED"})
+        cookie=self.headers.get("Cookie");session=self.server.attendee_sessions.get(cookie)
+        if session is None:return self._json(403,{"code":"DENIED"})
+        try:
+            if (len(self.headers.get_all("Content-Length",[]))!=1 or self.headers.get("Transfer-Encoding") is not None
+                or self.headers.get("Content-Type")!="application/x-www-form-urlencoded"):raise ValueError
+            n=int(self.headers["Content-Length"])
+            if not 0<n<=8192:raise ValueError
+            raw=self.rfile.read(n)
+            if len(raw)!=n:raise ValueError
+            fields=parse_qs(raw.decode("utf-8"),keep_blank_values=True,strict_parsing=True,max_num_fields=8)
+            if any(len(v)!=1 for v in fields.values()):raise ValueError
+            action=route.group(1)
+            result=dispatch(self.server.registration,session,action,{k:v[0] for k,v in fields.items()})
+        except ValueError:return self._json(400,{"code":"INVALID_FORM"})
+        except Exception:return self.respond(503,layout("/attendee","Request outcome unavailable","<p>Do not assume the transaction succeeded. Reload your Registration history before retrying.</p>",realm="attendee"),"text/html; charset=utf-8")
+        if route.group(1)=="logout":
+            self.server.attendee_sessions.close(cookie,session)
+            return self.respond(200,restricted_page("/attendee"),"text/html; charset=utf-8",clear_attendee=True)
+        try:
+            page=badge_page(result) if route.group(1)=="badge" else self.attendee_page(session,result)
+            return self.respond(200,page,"text/html; charset=utf-8")
+        except Exception:return self.respond(503,layout("/attendee","Request outcome unavailable","<p>Reload your Registration history before retrying.</p>",realm="attendee"),"text/html; charset=utf-8")
     do_PUT=do_DELETE=do_PATCH=do_HEAD=do_POST
     def send_error(self,code,message=None,explain=None):self._json(code,{"code":"REQUEST_DENIED"})
