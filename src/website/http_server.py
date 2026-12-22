@@ -11,6 +11,7 @@ from .presentation.console import console_page,SECTIONS,FORMS,_allowed
 from .presentation.notices import news_page
 from .presentation.applications import vendor_page,panel_page
 from .presentation.discovery import records,search_page,sitemap,STATIC
+from .media.service import public_media,public_gallery
 from html import escape as html_escape
 from .integration.console_workflow import invoke_form
 from .integration.console import ConsoleDenied
@@ -80,7 +81,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Referrer-Policy","no-referrer")
-        self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         self.send_header("X-Robots-Tag","noindex, nofollow")
         if clear_staff:self.send_header("Set-Cookie","lfc_staff_session=; Secure; HttpOnly; SameSite=Strict; Path=/staff; Max-Age=0")
         if clear_attendee:self.send_header("Set-Cookie","lfc_attendee_session=; Secure; HttpOnly; SameSite=Strict; Path=/attendee; Max-Age=0")
@@ -197,6 +198,30 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond(200,news_page(store,scope),"text/html; charset=utf-8")
             except Exception:return self.respond(503,layout("/news","News and announcements","<p>Published notices are unavailable.</p>",status="Notices unavailable"),"text/html; charset=utf-8")
         if self.path=="/about":return self.respond(200,organization_page(),"text/html; charset=utf-8")
+        gallery_match=re.fullmatch(r"/events/([a-f0-9-]{36})/([a-f0-9-]{36})/media",self.path)
+        if gallery_match:
+            if self.server.store_root is None or self.server.staff_public is None:return self._json(404,{"code":"NOT_FOUND"})
+            try:
+                org,event=gallery_match.groups();scope=Scope(org,event)
+                if scope not in self.server.staff_public.scopes:return self._json(404,{"code":"NOT_FOUND"})
+                self.server.staff_public.projection(scope)
+                with LocalStore(StoreConfig(self.server.store_root,"LFC-Website","test")) as store:
+                    items=public_gallery(store,scope)
+                cards="".join('<figure><img loading="lazy" src="'+self.path+'/'+item["id"]+'.png" alt="'+html_escape(item["alt_text"],quote=True)+'"><figcaption>'+html_escape(item["title"])+': '+html_escape(item["attribution"])+'</figcaption></figure>' for item in items)
+                return self.respond(200,layout(self.path,"Published media",'<section class="cards">'+(cards or "<p>No approved media.</p>")+'</section>'),"text/html; charset=utf-8")
+            except Exception:return self._json(503,{"code":"UNAVAILABLE"})
+        media_match=re.fullmatch(r"/events/([a-f0-9-]{36})/([a-f0-9-]{36})/media/([a-f0-9-]{36})\.png",self.path)
+        if media_match:
+            if self.server.store_root is None or self.server.staff_public is None:return self._json(404,{"code":"NOT_FOUND"})
+            try:
+                org,event,asset=media_match.groups();scope=Scope(org,event)
+                if scope not in self.server.staff_public.scopes:return self._json(404,{"code":"NOT_FOUND"})
+                self.server.staff_public.projection(scope)
+                with LocalStore(StoreConfig(self.server.store_root,"LFC-Website","test")) as store:
+                    image=public_media(store,scope,asset)
+                if image is None:return self._json(404,{"code":"NOT_FOUND"})
+                return self.respond(200,image[0],"image/png")
+            except Exception:return self._json(503,{"code":"UNAVAILABLE"})
         event_match=re.fullmatch(r"/events/([a-f0-9-]{36})/([a-f0-9-]{36})(?:/info/([a-z-]{1,40}))?",self.path)
         if event_match:
             if self.server.store_root is None:return self._json(404,{"code":"NOT_FOUND"})

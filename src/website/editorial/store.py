@@ -9,6 +9,9 @@ MIGRATIONS=(Migration(1,"Website content scopes and immutable revisions",(
     "CREATE TABLE editorial_revisions(page_id TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision>0),org_id TEXT NOT NULL,event_id TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,editor TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(page_id,revision),FOREIGN KEY(org_id,event_id,page_id) REFERENCES editorial_pages(org_id,event_id,id))",
     "CREATE TABLE editorial_publication_history(id TEXT PRIMARY KEY,page_id TEXT NOT NULL,org_id TEXT NOT NULL,event_id TEXT NOT NULL,revision INTEGER NOT NULL,actor TEXT NOT NULL,state TEXT NOT NULL CHECK(state IN ('published','unpublished')),occurred_at INTEGER NOT NULL,FOREIGN KEY(org_id,event_id,page_id) REFERENCES editorial_pages(org_id,event_id,id),FOREIGN KEY(page_id,revision) REFERENCES editorial_revisions(page_id,revision))",
     "CREATE INDEX editorial_scope ON editorial_pages(org_id,event_id,slug)",
+)),Migration(2,"Normalized media assets and rights metadata",(
+    "CREATE TABLE media_assets(id TEXT PRIMARY KEY,org_id TEXT NOT NULL,event_id TEXT NOT NULL,title TEXT NOT NULL,alt_text TEXT NOT NULL,rights_holder TEXT NOT NULL,rights_basis TEXT NOT NULL,attribution TEXT NOT NULL,state TEXT NOT NULL CHECK(state IN ('draft','published','unpublished')),revision INTEGER NOT NULL CHECK(revision>=0),width INTEGER,height INTEGER,sha256 TEXT,pixels BLOB,UNIQUE(org_id,event_id,id))",
+    "CREATE INDEX media_scope ON media_assets(org_id,event_id,state)",
 )),)
 
 
