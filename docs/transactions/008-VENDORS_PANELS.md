@@ -1,0 +1,7 @@
+# Website 008 — Approved dealer/artist/panel views and scoped applications
+
+Public /vendors and /panels consume current independently pinned Staff TLS projections only. Authoritative published event/program gate precedes rendering; approved published free vendors grouped dealer/artist and approved published panels linked to current official schedule. Draft, rejected, pending and cancelled applications absent. Safe escaped text, backend-unavailable view fails closed, no local vendor ledger, fee inference or independent schedule.
+
+Authorized active scoped staff session can submit actual test panel and vendor applications through existing owning Staff console APIs; independent Staff review/schedule/publish/allocate controls remain actual backend authority. UI applicant forms explicitly scoped staff only; public attendee/vendor intake, minors/eligibility and paid publication/refund policy pending, no invented public submission or owner-approved payment. Staff already verifies actual scoped Reg order/settlement review through separate proof when available.
+
+Actual tests/staff_views.py extends independent Staff TLS public program/vendor test with approved artist and pending dealer exclusion; tests/console_views.py actual volunteer scoped panel application and owning pending receipt via Website POST. Prior registration, editorial, semantics and packaging tests required. No live event applications, real payments, production or Actions.

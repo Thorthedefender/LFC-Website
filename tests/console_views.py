@@ -187,6 +187,12 @@ def run(candidate,staff_package,reg_package):
                                                             self.assertEqual(request("/staff/console/finance",bad_cookie)[0],403)
                                                             self.assertEqual(request("/staff/console/personnel")[0],200)
                                                             self.assertEqual(request("/staff/console/safety",low_cookie)[0],200) # report-only control, no queue data
+                                                            status,apply_page=request("/staff/console/applications",low_cookie);self.assertEqual(status,200)
+                                                            vol_csrf=CSRF(apply_page).token
+                                                            form={"csrf":vol_csrf,"command":"panel-apply","application":new_id(),"title":"Synthetic applicant panel","description":"Fixture only","minutes":"60"}
+                                                            status,apply_result=request("/staff/console/applications",low_cookie,form= form);self.assertEqual(status,200)
+                                                            self.assertIn(b"pending",apply_result)
+
                                                             self.assertEqual(request("/staff/logout",cookie,{"csrf":csrf})[0],200)
                                                             self.assertEqual(request("/staff/console",cookie)[0],403)
                                                         finally:site.shutdown();wt.join(3)

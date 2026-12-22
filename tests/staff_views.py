@@ -29,6 +29,7 @@ def run(candidate,staff_package):
         from staff_system.identity import StaffAuthority,seed_test_operator
         from staff_system.identity.directory import ADMIN_ACTIONS
         from staff_system.program import Programs,PublicProgramProvider,PublicProgramServer
+        from staff_system.vendors import Vendors
         from staff_system.logistics import Inventory,Workboard
         from staff_system.logistics.provider import LogisticsProvider
         from staff_system.logistics.server import LogisticsServer
@@ -67,6 +68,12 @@ def run(candidate,staff_package):
                             self.assertEqual(program.schedule(tokens[0],scope,item,app,room,f"2027-01-01T{start}:00:00.000Z",f"2027-01-01T{end}:00:00.000Z"),"scheduled")
                             items.append(item)
                         self.assertEqual(program.publish(tokens[0],scope,items[0],0),"published")
+                        vendors=Vendors(authority);vp,v1,v2=new_id(),new_id(),new_id()
+                        self.assertEqual(vendors.pool(tokens[0],scope,vp,"Synthetic free booths",2,0),"created")
+                        self.assertEqual(vendors.apply(tokens[1],scope,v1,vp,"Synthetic approved artist","artist",1),"pending")
+                        self.assertEqual(vendors.review(tokens[0],scope,v1,True),"approved")
+                        self.assertEqual(vendors.publish(tokens[0],scope,v1),"published")
+                        self.assertEqual(vendors.apply(tokens[1],scope,v2,vp,"Synthetic pending dealer","dealer",1),"pending")
                         stock=Inventory(authority);work=Workboard(authority)
                         self.assertEqual(stock.create(tokens[0],scope,new_id(),dept,"Synthetic radios",3),"created")
                         self.assertEqual(work.create_task(tokens[0],scope,new_id(),dept,members[1],"Synthetic restricted task"),"assigned")
@@ -95,6 +102,11 @@ def run(candidate,staff_package):
                                         try:
                                             status,page=get("/schedule");self.assertEqual(status,200)
                                             self.assertIn(b"Synthetic panel 1",page);self.assertNotIn(b"Synthetic panel 2",page)
+                                            status,public_panels=get("/panels");self.assertEqual(status,200)
+                                            self.assertIn(b"Synthetic panel 1",public_panels);self.assertNotIn(b"Synthetic panel 2",public_panels)
+                                            status,public_vendors=get("/vendors");self.assertEqual(status,200)
+                                            self.assertIn(b"Synthetic approved artist",public_vendors);self.assertNotIn(b"Synthetic pending dealer",public_vendors)
+
                                             self.assertIn(b"2027-01-01 03:00 CST",page)
                                             self.assertIn(b"2027-01-01 09:00 UTC",get("/schedule?zone=UTC")[1])
                                             self.assertEqual(get("/schedule?room=Synthetic+room+1")[0],200)
