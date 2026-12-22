@@ -144,12 +144,26 @@ def run(candidate,staff_package):
                                             self.assertIn(b"&lt;script&gt;not executable&lt;/script&gt;",event_info("/info/venue-travel")[1])
                                             self.assertEqual(call("unpublish",publisher,{"expected":1})[0],200)
                                             self.assertEqual(event_info("/info/venue-travel")[0],404)
+                                            def news():
+                                                with urllib.request.urlopen(f"https://127.0.0.1:{web_server.server_port}/news",context=ctx,timeout=3) as r:return r.read()
+                                            self.assertIn(b"No approved published",news())
+                                            for prefix in ("news","notice","emergency"):
+                                                page=new_id()
+                                                notice={"slug":prefix+"-fixture","expected":0,"title":"Synthetic "+prefix+" fixture","body":"Approved test content only"}
+                                                self.assertEqual(call("draft",editor,notice)[0],200)
+                                                self.assertNotIn(notice["title"].encode(),news())
+                                                self.assertEqual(call("publish",publisher,{"expected":1})[0],200)
+                                                self.assertIn(notice["title"].encode(),news())
+                                            self.assertIn(b"Approved emergency notices",news())
+                                            self.assertIn(b"optional updates preferences",news())
+                                            self.assertEqual(call("unpublish",publisher,{"expected":1})[0],200)
+                                            self.assertNotIn(b"Synthetic emergency fixture",news())
                                             page=old_page
                                             self.assertEqual(staff_auth.offboard(admins[0],scope,editor[2]),"offboarded")
                                             self.assertEqual(call("draft",editor,{**content,"expected":2})[0],403)
-                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM editorial_revisions").fetchone()[0],4)
-                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM editorial_publication_history").fetchone()[0],6)
-                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM lfc_audit_v1").fetchone()[0],11)
+                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM editorial_revisions").fetchone()[0],7)
+                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM editorial_publication_history").fetchone()[0],10)
+                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM lfc_audit_v1").fetchone()[0],18)
                                         finally:
                                             editor_server.shutdown();web_server.shutdown();t1.join(3);t2.join(3)
                                 finally:runtime.stop()

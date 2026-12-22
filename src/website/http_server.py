@@ -8,6 +8,7 @@ from .presentation.pages import public_page, restricted_page, editorial_page, la
 from .presentation.event_pages import event_page, organization_page
 from .presentation.operations import schedule_page, staff_dashboard
 from .presentation.console import console_page,SECTIONS,FORMS,_allowed
+from .presentation.notices import news_page
 from .integration.console_workflow import invoke_form
 from .integration.console import ConsoleDenied
 from .integration.staff import PublicStaffClient
@@ -148,6 +149,15 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.registration is None:return self.respond(503,layout_unavailable_registration(),"text/html; charset=utf-8")
             try:return self.respond(200,catalog_page(self.server.registration.catalog()),"text/html; charset=utf-8")
             except Exception:return self.respond(503,layout_unavailable_registration(),"text/html; charset=utf-8")
+        if self.path=="/news":
+            if self.server.staff_public is None or self.server.store_root is None:
+                return self.respond(503,layout("/news","News and announcements","<p>Published notices are unavailable.</p>",status="Notices unavailable"),"text/html; charset=utf-8")
+            try:
+                scope=self.server.staff_public.scopes[0]
+                self.server.staff_public.projection(scope)
+                with LocalStore(StoreConfig(self.server.store_root,"LFC-Website","test")) as store:
+                    return self.respond(200,news_page(store,scope),"text/html; charset=utf-8")
+            except Exception:return self.respond(503,layout("/news","News and announcements","<p>Published notices are unavailable.</p>",status="Notices unavailable"),"text/html; charset=utf-8")
         if self.path=="/about":return self.respond(200,organization_page(),"text/html; charset=utf-8")
         event_match=re.fullmatch(r"/events/([a-f0-9-]{36})/([a-f0-9-]{36})(?:/info/([a-z-]{1,40}))?",self.path)
         if event_match:
