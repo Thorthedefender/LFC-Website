@@ -23,7 +23,7 @@ def build(output):
     with ZipFile(target, "x") as archive:
         entry(archive, "__main__.py", b"from website.cli import main\nraise SystemExit(main())\n")
         for path in sorted((ROOT / "src/website").rglob("*")):
-            if path.suffix not in (".py", ".json"):
+            if path.suffix not in (".py", ".json", ".css", ".mjs"):
                 continue
             if path.is_symlink() or not path.is_file():
                 raise ValueError("Unsafe source member.")

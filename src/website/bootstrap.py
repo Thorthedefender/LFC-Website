@@ -4,6 +4,8 @@ from importlib.resources import files
 from pathlib import Path
 import sys
 import tempfile
+from io import BytesIO
+from zipfile import ZipFile
 
 from .consume_pin import parse_pin, verify_pin
 
@@ -23,6 +25,10 @@ def verified_foundation(candidate: Path):
             from lfc_foundation.version import VERSION
             if VERSION != pin["version"]:
                 raise ValueError("Foundation version mismatch.")
-            yield pin
+            # Read only explicitly allowed, verified shared presentation members.
+            with ZipFile(BytesIO(artifacts[pin["artifacts"][1]["name"]])) as archive:
+                assets = {name:archive.read(name) for name in (
+                    "js/lfc-presentation/navigation.mjs", "js/lfc-presentation/render.mjs")}
+            yield pin, assets
         finally:
             sys.path.remove(str(package))

@@ -1,0 +1,48 @@
+"""Server-rendered public navigation and denied account shells."""
+from html import escape
+
+PUBLIC_ROUTES = {"/": "Home", "/schedule": "Schedule"}
+
+
+def layout(path, title, content, *, realm="public", status=None):
+    if realm not in ("public","staff","attendee"):
+        raise ValueError("Invalid realm")
+    links="".join('<li><a href="'+route+'"'+(' aria-current="page"' if path==route else '')+'>'+label+'</a></li>'
+                  for route,label in PUBLIC_ROUTES.items()) if realm=="public" else '<li><a href="/">Public home</a></li>'
+    nav=f'<nav aria-label="Primary" id="primary-navigation"><ul>{links}</ul></nav>'
+    alert="" if status is None else '<p class="notice" role="status">'+escape(status)+'</p>'
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{escape(title)} | Louisiana Furry Convention</title>
+<link rel="stylesheet" href="/assets/theme.css"><script type="module" src="/assets/navigation.mjs"></script></head>
+<body data-realm="{realm}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="brand"><a href="/">LFC</a><span>Louisiana Furry Convention</span></div>{nav}
+<div class="account-links"><a href="/attendee">Attendee access</a><a href="/staff">Staff access</a></div></header>
+<main id="main" tabindex="-1"><div class="page"><p class="eyebrow">Development preview</p>
+<h1>{escape(title)}</h1>{alert}{content}</div></main>
+<footer><p>Louisiana Furry Convention, LLC · Development preview. Event details and branding pending owner acceptance.</p></footer>
+</body></html>""".encode()
+
+
+def public_page(path):
+    if path=="/":
+        return layout(path,"Louisiana Furry Convention",'''
+<section class="hero"><p class="lead">A single home for convention information, attendee registration and staff operations.</p>
+<p>This is a development preview. Event dates, venue details and ticket sales will appear after authorized publication.</p>
+<a class="button" href="/schedule">View the schedule</a></section>
+<section aria-labelledby="explore"><h2 id="explore">Explore LFC</h2>
+<div class="cards"><article><h3>Attendees</h3><p>Registration and account services will be connected to the Registration system.</p><a href="/attendee">Attendee access</a></article>
+<article><h3>Staff</h3><p>Authorized operations use the same website, with separate protected staff access.</p><a href="/staff">Staff access</a></article></div></section>''')
+    if path=="/schedule":
+        return layout(path,"Event schedule",'<p>No approved public schedule is connected yet. Published rooms and times will come from Staff-System.</p>',
+                      status="Schedule unavailable")
+    return None
+
+
+def restricted_page(path):
+    realm="staff" if path=="/staff" or path.startswith("/staff/") else "attendee"
+    title="Staff workspace" if realm=="staff" else "Attendee account"
+    return layout(path,title,'<p>Sign-in has not been enabled for this development preview. No private records or operations are available.</p><p><a href="/">Return to the public home</a></p>',
+                  realm=realm,status="Authentication unavailable")
