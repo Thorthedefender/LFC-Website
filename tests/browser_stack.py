@@ -93,7 +93,27 @@ def run(candidate,staff,reg,chrome):
                 for token,expected in ((credential,"revoked-or-unknown"),(replacement_token,"already-confirmed")):
                     page.locator("#desk-checkin-scan_id").fill(str(uuid.uuid4()));page.locator("#desk-checkin-credential").fill(token)
                     page.get_by_role("button",name="Check in signed test badge").click();assert page.get_by_text(expected,exact=True).is_visible()
+                # Actual browser management choices, review and owning state transition.
+                assert page.goto(origin+"/staff/console/program").status==200;layout(page)
+                assert page.get_by_text("Welcome to LFC",exact=False).count()>0
+                page.locator("#panel-cancel-item_id").select_option(index=0)
+                page.get_by_role("button",name="Review panel cancellation").click()
+                assert page.get_by_role("heading",name="Review exact panel cancellation").is_visible()
+                page.get_by_role("button",name="Cancel unsent review").click()
+                assert page.locator("#panel-cancel-item_id").is_visible()
+                page.locator("#panel-cancel-item_id").select_option(index=0)
+                page.get_by_role("button",name="Review panel cancellation").click()
+                page.get_by_role("button",name="Confirm exact operation").click();layout(page)
+                assert page.get_by_text("cancelled",exact=True).is_visible()
+                assert page.locator("#panel-cancel-item_id").count()==0
+                assert page.goto(origin+"/staff/console/vendors").status==200;layout(page)
+                page.locator("#vendor-cancel-application").select_option(index=0)
+                page.get_by_role("button",name="Review vendor cancellation").click()
+                assert page.get_by_role("heading",name="Review exact vendor cancellation").is_visible()
+                page.get_by_role("button",name="Confirm exact operation").click()
+                assert page.get_by_text("cancelled",exact=True).is_visible()
+                assert page.locator("#vendor-cancel-application").count()==0
                 assert page.goto(origin+"/attendee").status==403;c.close()
-                print("Actual Chrome desktop/mobile, keyboard skip focus, real attendee form checkout/receipt/badge, Staff finance, duplicate check-in, reviewed badge replacement QR and unchanged admission, and realm isolation passed.")
+                print("Actual Chrome desktop/mobile, keyboard skip focus, real attendee form checkout/receipt/badge, Staff finance, duplicate check-in, reviewed badge replacement QR and unchanged admission, typed program/vendor review and actual cancellation, and realm isolation passed.")
             finally:browser.close()
 if __name__=="__main__":run(*(Path(s) for s in sys.argv[1:]))

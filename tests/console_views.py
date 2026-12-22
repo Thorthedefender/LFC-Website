@@ -42,6 +42,8 @@ def run(candidate,staff_package,reg_package):
         from staff_system.integration import EventReferenceProvider,ServiceDirectory,ReferenceServer
         from staff_system.integration.desk_client import RegDeskClient
         from staff_system.logistics.provider import LogisticsProvider
+        from staff_system.program import Programs
+        from staff_system.vendors import Vendors
         from staff_system.logistics.server import LogisticsServer
         from staff_system.console import ConsoleProvider,ConsoleServer
         from reg_system.domain import EventScope as RegScope,RegRepository,migrate as reg_migrate
@@ -89,6 +91,14 @@ def run(candidate,staff_package,reg_package):
                         reg_actions=("reg.catalog.manage","reg.attendee.lookup","reg.registration.manage","reg.badge.checkin","reg.badge.reprint","reg.finance.read","reg.refund.request","reg.refund.execute","reg.export.private")
                         staff_tokens=[SecretValue(staff_issuer.issue(s," ".join(ADMIN_ACTIONS)).access.encode()) for s in subjects]
                         reg_tokens=[SecretValue(reg_issuer.issue(s," ".join(reg_actions)).access.encode()) for s in subjects]
+                        room,panel,vendor_pool,vendor_app=(new_id() for _ in range(4))
+                        admin,applicant=(t.reveal_text() for t in staff_tokens)
+                        pg=Programs(authority);vd=Vendors(authority)
+                        assert pg.room(admin,scope,room,"Synthetic browser room",30)=="created"
+                        assert pg.apply(applicant,scope,panel,"Synthetic browser panel","Test only",60)=="pending"
+                        assert vd.pool(admin,scope,vendor_pool,"Synthetic booth",2,0)=="created"
+                        assert vd.apply(applicant,scope,vendor_app,vendor_pool,"Synthetic browser vendor","artist",1)=="pending"
+
                         mapping=dict(zip(subjects,actors,strict=True))
                         class Directory:
                             def resolve(self,issuer,subject):return SubjectBinding(mapping[subject],"staff",True) if issuer==reg_trust.issuer and subject in mapping else None
@@ -223,6 +233,58 @@ def run(candidate,staff_package,reg_package):
                                                             admit["scan_id"]=new_id();status,html=request("/staff/console/desk",cookie,admit);self.assertEqual(status,200);self.assertIn(b"revoked-or-unknown",html)
                                                             status,html=request("/staff/console/finance");self.assertEqual(status,200);self.assertIn(b"Net Minor",html)
                                                             self.assertEqual(request("/staff/console/finance",bad_cookie)[0],403)
+                                                            # Program and vendor target choice, review, expiry and exact owning transitions.
+                                                            pgpath="/staff/console/program";vpath="/staff/console/vendors"
+                                                            self.assertEqual(request(pgpath,low_cookie)[0],403)
+                                                            status,html=request(pgpath,cookie);self.assertEqual(status,200);self.assertIn(b"Synthetic browser panel",html)
+                                                            pc=CSRF(html).token
+                                                            self.assertEqual(request(pgpath,cookie,{"csrf":pc,"command":"panel-review","application":panel,"approve":"true"})[0],400)
+                                                            review={"csrf":pc,"command":"program-review","action":"panel-review","application":panel,"approve":"true"}
+                                                            self.assertEqual(request(pgpath,cookie,{**review,"application":new_id()})[0],400)
+                                                            status,html=request(pgpath,cookie,review);self.assertEqual(status,200);self.assertIn(b"no mutation sent yet",html)
+                                                            reference=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            other_html=request(pgpath,fresh_cookie)[1]
+                                                            self.assertNotIn(reference.encode(),other_html)
+                                                            self.assertEqual(request(pgpath,fresh_cookie,{"csrf":CSRF(other_html).token,"command":"program-confirm","reference":reference})[0],400)
+                                                            self.assertEqual(request(pgpath,cookie,{"csrf":pc,"command":"program-confirm","reference":new_id()})[0],400)
+                                                            self.assertEqual(request(pgpath,cookie,{"csrf":pc,"command":"program-cancel-review","reference":reference})[0],200)
+                                                            status,html=request(pgpath,cookie,review);self.assertEqual(status,200)
+                                                            reference=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            now+=31
+                                                            self.assertEqual(request(pgpath,cookie,{"csrf":pc,"command":"program-confirm","reference":reference})[0],400)
+                                                            status,html=request(pgpath,cookie,review);self.assertEqual(status,200)
+                                                            reference=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            confirm={"csrf":pc,"command":"program-confirm","reference":reference}
+                                                            status,html=request(pgpath,cookie,confirm);self.assertEqual(status,200);self.assertIn(b"approved",html)
+                                                            self.assertEqual(request(pgpath,cookie,confirm)[0],400)
+                                                            schedule={"csrf":pc,"command":"program-review","action":"panel-schedule","application":panel,"room":room,"starts":"2027-01-15T09:00:00.000Z","ends":"2027-01-15T10:00:00.000Z"}
+                                                            self.assertEqual(request(pgpath,cookie,{**schedule,"room":new_id()})[0],400)
+                                                            status,html=request(pgpath,cookie,schedule);self.assertEqual(status,200)
+                                                            reference=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            status,html=request(pgpath,cookie,{"csrf":pc,"command":"program-confirm","reference":reference});self.assertEqual(status,200);self.assertIn(b"scheduled",html)
+                                                            # Choose exact server-issued schedule ID from the returned select.
+                                                            item=re.search(rb'id="panel-publish-item_id"[^>]*><option value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            status,html=request(pgpath,cookie,{"csrf":pc,"command":"program-review","action":"panel-publish","item_id":item});self.assertEqual(status,200)
+                                                            reference=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            status,html=request(pgpath,cookie,{"csrf":pc,"command":"program-confirm","reference":reference});self.assertEqual(status,200);self.assertIn(b"published",html)
+                                                            status,html=request(vpath,cookie);self.assertEqual(status,200);self.assertIn(b"Synthetic browser vendor",html)
+                                                            status,html=request(vpath,cookie,{"csrf":pc,"command":"program-review","action":"vendor-review","application":vendor_app,"approve":"true"});self.assertEqual(status,200)
+                                                            reference=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            status,html=request(vpath,cookie,{"csrf":pc,"command":"program-confirm","reference":reference});self.assertEqual(status,200);self.assertIn(b"approved",html)
+                                                            status,html=request(vpath,cookie,{"csrf":pc,"command":"program-review","action":"vendor-publish","application":vendor_app});self.assertEqual(status,200)
+                                                            reference=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            # Actual owning mutation succeeds but response is lost: do not replay.
+                                                            original=console.call;lost=[False]
+                                                            def lose_vendor(staff,scope,command,body,reg=None):
+                                                                result=original(staff,scope,command,body,reg)
+                                                                if command=="vendor-publish" and not lost[0]:lost[0]=True;raise RuntimeError("test owning response lost")
+                                                                return result
+                                                            console.call=lose_vendor
+                                                            confirm={"csrf":pc,"command":"program-confirm","reference":reference}
+                                                            try:self.assertEqual(request(vpath,cookie,confirm)[0],503)
+                                                            finally:console.call=original
+                                                            self.assertTrue(lost[0]);self.assertEqual(request(vpath,cookie,confirm)[0],400)
+                                                            status,html=request(vpath,cookie);self.assertEqual(status,200);self.assertIn(b"published",html);self.assertIn(b"operation was attempted",html)
                                                             self.assertEqual(request("/staff/console/personnel")[0],200)
                                                             status,html=request("/staff/console/privacy");self.assertEqual(status,200);self.assertIn(b"delete-review",html)
                                                             review={"csrf":csrf,"command":"desk-privacy-review","request_id":privacy_request,"decision":"refer-to-owner"}

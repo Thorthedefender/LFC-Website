@@ -1,6 +1,6 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.16 (Transaction 011.05 typed registration desk and exact replacement review). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.17 (Transaction 011.06 typed program and vendor workspaces). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
@@ -8,8 +8,8 @@ Requirements: Python 3.12, isolated Foundation runtime dependencies as required,
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.16.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.16.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.17.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.17.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -40,3 +40,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 - [011.04 native fixture clock continuity](docs/transactions/011.04-FIXTURE_CLOCK.md): developer-only clock advances and native fixture restarts retain elapsed lease time; packaged Website dev15 unchanged.
 
 - [011.05 typed registration desk and exact replacement recovery](docs/transactions/011.05-TYPED_REGISTRATION_DESK.md): owning-provider lookup, explicit selected-badge review, exact retry after uncertain response, and browser-rendered replacement QR independently decoded. Synthetic test only; recovery pointer is scoped and process-local, not durable across server restart.
+
+- [011.06 typed program and vendor workspaces](docs/transactions/011.06-TYPED_PROGRAM_VENDOR.md): exact Staff21 console artifact pin, bounded typed room, panel, schedule and vendor projections, provider-eligible target choices and a 30-second exact review/confirm step for management actions. Actual independent TLS and Chrome program/vendor transitions; no blind retry after uncertain response or live settlement.

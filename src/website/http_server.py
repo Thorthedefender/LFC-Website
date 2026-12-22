@@ -21,6 +21,7 @@ from email.policy import default as mime_policy
 from html import escape as html_escape
 from .integration.console_workflow import invoke_form
 from .integration.desk_workspace import COMMANDS as DESK_COMMANDS,invoke as invoke_desk,DeskUnavailable
+from .integration.program_workspace import COMMANDS as PROGRAM_COMMANDS,invoke as invoke_program,view as program_view
 from .integration.console import ConsoleDenied
 from .integration.staff import PublicStaffClient
 from .integration.staff_sessions import StaffSessions
@@ -141,8 +142,10 @@ class Handler(BaseHTTPRequestHandler):
                     context=console.session(session.token,session.scope)
                     if section is not None and (section not in SECTIONS or not _allowed(section,set(context["scope_hints"]))):
                         return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
-                    result=None
-                    if section is not None:
+                    result=None;management=None
+                    if section in ("program","vendors"):
+                        management=program_view(console,session,section)
+                    elif section is not None:
                         permission,commands=SECTIONS[section]
                         if commands and permission in context["scope_hints"]:
                             command=commands[0]
@@ -151,7 +154,7 @@ class Handler(BaseHTTPRequestHandler):
                                 from lfc_foundation.values import new_id
                                 result=console.call(session.token,session.scope,"desk",{"action":"privacy-queue","resource":session.scope.event_id,"body":{},"operation_id":new_id()},session.reg_token)
                             else:result=console.call(session.token,session.scope,command,body,session.reg_token)
-                    return self.respond(200,console_page(session,context,section,result),"text/html; charset=utf-8")
+                    return self.respond(200,console_page(session,context,section,result,program_view=management,program_now=int(self.server.staff_sessions.clock())),"text/html; charset=utf-8")
                 result=self.server.staff_sessions.client.dashboard(session.token,session.scope)
                 return self.respond(200,staff_dashboard(result),"text/html; charset=utf-8")
             except ConsoleDenied:return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
@@ -314,12 +317,18 @@ class Handler(BaseHTTPRequestHandler):
             if section=="desk" and fields.get("command") in DESK_COMMANDS:
                 outcome=invoke_desk(console,session,context,fields,self.server.staff_sessions.clock)
                 return self.respond(200,console_page(session,context,section,desk_result=outcome),"text/html; charset=utf-8")
+            if section in ("program","vendors") and fields.get("command") in PROGRAM_COMMANDS:
+                current,result=invoke_program(console,session,context,section,fields,self.server.staff_sessions.clock)
+                return self.respond(200,console_page(session,context,section,result,program_view=current,program_now=int(self.server.staff_sessions.clock())),"text/html; charset=utf-8")
             result=invoke_form(console,session,section,fields)
-            return self.respond(200,console_page(session,context,section,result),"text/html; charset=utf-8")
+            management=program_view(console,session,section) if section in ("program","vendors") else None
+            return self.respond(200,console_page(session,context,section,result,program_view=management,program_now=int(self.server.staff_sessions.clock())),"text/html; charset=utf-8")
         except ConsoleDenied:return self._json(403,{"code":"DENIED"})
         except ValueError:return self._json(400,{"code":"INVALID_FORM"})
         except DeskUnavailable:return self.respond(503,layout("/staff","Exact desk result unavailable","<p>No success inferred. Return to the <a href=\"/staff/console/desk\">registration desk</a> to retry the exact saved replacement.</p>",realm="staff"),"text/html; charset=utf-8")
-        except Exception:return self.respond(503,layout("/staff","Operation unavailable","<p>Check the current owning provider state before retrying. For registration replacement, return to the <a href=\"/staff/console/desk\">desk</a> and resume exact operation IDs.</p>",realm="staff"),"text/html; charset=utf-8")
+        except Exception:
+            if section in ("program","vendors"):return self.respond(503,layout("/staff","Owning result unavailable",'<p>No success inferred. Return to the <a href="/staff/console/'+section+'">owning workspace</a> and refresh current state before attempting another action.</p>',realm="staff"),"text/html; charset=utf-8")
+            return self.respond(503,layout("/staff","Operation unavailable","<p>Check the current owning provider state before retrying. For registration replacement, return to the <a href=\"/staff/console/desk\">desk</a> and resume exact operation IDs.</p>",realm="staff"),"text/html; charset=utf-8")
 
     def editor_post(self):
         if (not self.server.secure or self.server.staff_sessions is None or self.server.editorial_browser is None

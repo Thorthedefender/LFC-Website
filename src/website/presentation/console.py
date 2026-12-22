@@ -3,6 +3,7 @@ from html import escape
 from .pages import layout
 from .registration import hidden
 from .desk import desk_panel
+from .program import panel as program_panel
 
 # Commands are selected by vetted UI definitions; owning provider independently authorizes each.
 SECTIONS={
@@ -28,16 +29,8 @@ FORMS={
            ("shift-assign","staff.shift.manage",("shift","member"),"Assign shift"),
            ("shift-apply","staff.shift.read",("shift",),"Apply for shift"),
            ("shift-review","staff.shift.manage",("request_id","approve"),"Review shift request")],
- "program":[("room-create","staff.program.manage",("room_id","name","capacity"),"Create room"),
-            ("panel-review","staff.program.manage",("application","approve"),"Review panel"),
-            ("panel-schedule","staff.program.manage",("item_id","application","room","starts","ends"),"Schedule approved panel"),
-            ("panel-publish","staff.program.manage",("item_id","revision"),"Publish panel"),
-            ("panel-cancel","staff.program.manage",("item_id","revision"),"Cancel panel")],
- "vendors":[("vendor-pool","staff.vendor.manage",("pool","name","capacity","fee"),"Create booth pool"),
-            ("vendor-review","staff.vendor.manage",("application","approve"),"Review vendor"),
-            ("vendor-publish","staff.vendor.manage",("application",),"Publish approved free vendor"),
-            ("vendor-cancel","staff.vendor.manage",("application",),"Cancel allocation"),
-            ("vendor-verify","staff.vendor.manage",("application",),"Verify test fee settlement")],
+ "program":[("room-create","staff.program.manage",("room_id","name","capacity"),"Create room")],
+ "vendors":[("vendor-pool","staff.vendor.manage",("pool","name","capacity","fee"),"Create booth pool")],
  "safety":[("incident-report","",("incident","severity","summary","detail"),"Submit restricted synthetic report"),
            ("incident-read","staff.incident.read",("incident",),"Read restricted report"),
            ("incident-transition","staff.incident.manage",("incident","revision","target"),"Change incident state")],
@@ -70,13 +63,14 @@ def safe_value(value,depth=0):
     return "<span>"+escape(str(value))+"</span>"
 
 
-def console_page(session,context,section=None,result=None,desk_result=None):
+def console_page(session,context,section=None,result=None,desk_result=None,program_view=None,program_now=0):
     hints=set(context["scope_hints"])
     nav="<nav aria-label=\"Staff console\"><ul>"+''.join('<li><a href="/staff/console/'+s+'">'+escape(s.title())+"</a></li>" for s in SECTIONS if _allowed(s,hints))+"</ul></nav>"
     content='<p>Event: '+escape(context["event_label"])+' · Role: '+escape(context["role"])+'</p>'+nav
     if section is not None:
         if section not in SECTIONS or not _allowed(section,hints):raise ValueError("SECTION_DENIED")
         if section=="desk":content+=desk_panel(session,context,desk_result)
+        if section in ("program","vendors") and session.program is not None and session.program.actor==context["actor_id"] and context["staff_mfa"] is True:content+=program_panel(session,section,program_view,program_now)
         if result is not None:content+='<section aria-label="Authoritative result">'+safe_value(result)+'</section>'
         for command,permission,fields,label in FORMS[section]:
             if permission and permission not in hints:continue
