@@ -1,0 +1,69 @@
+"""Actual headless Chrome rendered fixture, keyboard/mobile layout and protected UI."""
+from pathlib import Path
+from hashlib import sha256
+from base64 import b64encode
+import sys,uuid
+from cryptography import x509
+from cryptography.hazmat.primitives.serialization import Encoding,PublicFormat
+from playwright.sync_api import sync_playwright
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"scripts"))
+from demo import check_packages,verified_foundation
+
+def run(candidate,staff,reg,chrome):
+    check_packages(staff,reg)
+    with verified_foundation(candidate) as (_,assets):
+        sys.path.insert(0,str(staff.absolute()));sys.path.insert(0,str(reg.absolute()))
+        from devstack.stack import stack
+        with stack(assets) as demo, sync_playwright() as p:
+            # Exact ephemeral test certificate SPKI. No general TLS ignore.
+            cert=x509.load_pem_x509_certificate(demo["ca"].read_bytes())
+            spki=cert.public_key().public_bytes(Encoding.DER,PublicFormat.SubjectPublicKeyInfo)
+            pin=b64encode(sha256(spki).digest()).decode()
+            browser=p.chromium.launch(executable_path=str(chrome),headless=True,args=["--ignore-certificate-errors-spki-list="+pin])
+            try:
+                origin=demo["url"]
+                def context(width,height):return browser.new_context(viewport={"width":width,"height":height})
+                def layout(page):
+                    assert page.locator("main h1").count()==1
+                    widths=page.evaluate("({inner:innerWidth,scroll:document.documentElement.scrollWidth})")
+                    assert widths["scroll"]<=widths["inner"]+1,widths
+                    assert page.locator("main").is_visible()
+                def login(page,role):
+                    page.goto(origin+"/__fixture/signin");page.get_by_label("Role").select_option(role);page.get_by_label("Code").fill(demo["codes"][role]);page.get_by_role("button",name="Enter fixture session").click();page.wait_for_url(origin+("/attendee" if role=="attendee" else "/staff" if role=="staff" else "/staff/editorial"),timeout=5000)
+                for width,height in ((390,844),(1280,800)):
+                    c=context(width,height);page=c.new_page()
+                    assert page.goto(origin+"/").status==200;layout(page)
+                    page.keyboard.press("Tab")
+                    assert page.locator(":focus").inner_text()=="Skip to content"
+                    page.keyboard.press("Enter")
+                    assert page.locator(":focus").get_attribute("id")=="main"
+                    for path,text in (("/schedule","Welcome to LFC"),("/registration","Demo weekend pass"),("/vendors","Synthetic Artist")):
+                        assert page.goto(origin+path).status==200;layout(page);assert page.get_by_text(text,exact=True).is_visible()
+                    assert page.goto(origin+"/attendee").status==403
+                    assert page.goto(origin+"/staff").status==403
+                    c.close()
+                c=context(390,844);page=c.new_page();login(page,"attendee")
+                assert page.url.endswith("/attendee");layout(page)
+                page.get_by_label("Display name").fill("Synthetic browser demo");page.get_by_role("button",name="Create event profile").click()
+                page.get_by_role("button",name="Reserve and add to cart").click();page.get_by_text("Cart: added",exact=True).wait_for()
+                page.get_by_role("button",name="Review and create order").click();page.get_by_text("Order: pending",exact=True).wait_for()
+                page.get_by_role("button",name="Simulate test payment (no real charge)").click();page.get_by_text("Synthetic payment: captured",exact=True).wait_for()
+                page.get_by_role("link",name="View order and receipt").click();assert page.get_by_text("Receipt available for this order.").is_visible();layout(page)
+                page.get_by_role("button",name="Request signed badge 1").click();assert page.get_by_text("Signed test badge from Registration-System.",exact=False).is_visible();layout(page)
+                credential=page.locator("main code").inner_text();assert 50<len(credential)<=2048
+                assert page.goto(origin+"/staff").status==403;c.close()
+                c=context(1280,800);page=c.new_page();login(page,"staff")
+                assert page.url.endswith("/staff");layout(page)
+                assert page.goto(origin+"/staff/console/finance").status==200;layout(page)
+                assert page.get_by_text("1000",exact=False).count()>0
+                assert page.goto(origin+"/staff/console/desk").status==200
+                scan=str(uuid.uuid4())
+                for _ in range(2):
+                    page.locator("#desk-checkin-scan_id").fill(scan);page.locator("#desk-checkin-credential").fill(credential)
+                    page.get_by_role("button",name="Check in signed test badge").click()
+                    assert page.get_by_text("confirmed",exact=True).is_visible()
+                assert page.goto(origin+"/attendee").status==403;c.close()
+                print("Actual Chrome desktop/mobile, keyboard skip focus, real attendee form checkout/receipt/badge, Staff finance, duplicate check-in, and realm isolation passed.")
+            finally:browser.close()
+if __name__=="__main__":run(*(Path(s) for s in sys.argv[1:]))

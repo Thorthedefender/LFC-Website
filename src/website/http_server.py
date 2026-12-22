@@ -88,7 +88,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type",content_type)
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Referrer-Policy","no-referrer")
+        # Keep same-origin POST Origin intact; cross-origin referrers remain suppressed.
+        self.send_header("Referrer-Policy","same-origin")
         self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         self.send_header("X-Robots-Tag","noindex, nofollow")
         if clear_staff:self.send_header("Set-Cookie","lfc_staff_session=; Secure; HttpOnly; SameSite=Strict; Path=/staff; Max-Age=0")
