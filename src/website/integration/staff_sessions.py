@@ -6,6 +6,7 @@ from threading import RLock
 from time import time
 from lfc_foundation.security import SecretValue
 from .staff import StaffOperationsClient
+from .console import ConsoleClient
 from ..editorial.authority import Scope
 
 COOKIE="lfc_staff_session"
@@ -16,22 +17,30 @@ class StaffSession:
     scope:Scope
     token:SecretValue=field(repr=False)
     expires:int
+    csrf:str=field(repr=False)
+    reg_token:SecretValue|None=field(default=None,repr=False)
 
 
 class StaffSessions:
-    def __init__(self,client:StaffOperationsClient,*,profile,clock=time):
+    def __init__(self,client:StaffOperationsClient,*,profile,clock=time,console=None):
         if profile!="test" or type(client) is not StaffOperationsClient:raise ValueError("TEST_STAFF_SESSION_REQUIRED")
-        self.client,self.clock=client,clock
+        if console is not None and type(console) is not ConsoleClient:raise ValueError("INVALID_CONSOLE")
+        self.client,self.clock,self.console=client,clock,console
         self._entries={};self._lock=RLock()
 
-    def open(self,token,scope):
+    def open(self,token,scope,reg_token=None):
         """Trusted fixture bootstrap only; owning Staff must first authorize dashboard."""
-        self.client.dashboard(token,scope)
-        secret=secrets.token_urlsafe(32);now=int(self.clock())
+        now=int(self.clock())
+        if self.console is None:
+            self.client.dashboard(token,scope);expires=now+300
+        else:
+            context=self.console.session(token,scope);expires=min(now+300,context["expires_at_epoch"])
+        if expires<=now or (reg_token is not None and type(reg_token) is not SecretValue):raise ValueError("INVALID_SESSION")
+        secret=secrets.token_urlsafe(32)
         with self._lock:
             self._entries={k:v for k,v in self._entries.items() if v.expires>now}
             if len(self._entries)>=100:raise ValueError("SESSION_LIMIT")
-            self._entries[sha256(secret.encode()).hexdigest()]=StaffSession(scope,token,now+300)
+            self._entries[sha256(secret.encode()).hexdigest()]=StaffSession(scope,token,expires,secrets.token_urlsafe(32),reg_token)
         return secret
 
     @staticmethod

@@ -32,5 +32,5 @@ def staff_dashboard(view):
     announcements=list_items(view["announcements"],lambda r:"<strong>"+escape(r["title"])+"</strong>: "+escape(r["body"]),"No current announcements.")
     inventory=list_items(view["inventory"],lambda r:escape(r["name"])+f' ({r["available"]} of {r["total"]} available)',"No inventory available to this role.")
     msg="Some results omitted by provider's bounded response." if view["truncated"] else "Current authorized operational projection."
-    return layout("/staff/operations","Staff operations",'<p><a href="/staff/operations">Refresh current operations</a></p><section><h2>Tasks</h2>'+tasks+
+    return layout("/staff/operations","Staff operations",'<p><a href="/staff/operations">Refresh current operations</a> · <a href="/staff/console">Staff console</a></p><section><h2>Tasks</h2>'+tasks+
                   '</section><section><h2>Announcements</h2>'+announcements+'</section><section><h2>Inventory</h2>'+inventory+'</section>',realm="staff",status=msg)
