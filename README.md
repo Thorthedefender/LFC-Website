@@ -36,3 +36,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 - Full disposable test stack: `python scripts/demo.py --candidate ... --staff ... --reg ... --serve`. Inputs are exact reviewed development artifacts. This launches public pages, synthetic attendee checkout and staff console together on verified loopback TLS; one-time test sign-in codes appear only in the terminal. No production configuration or live funds.
 
 - [011.03 native fixture and actual browser QR](docs/transactions/011.03-NATIVE_FIXTURE_QR.md): current Staff dev.18 with separate native offline gateway, explicit disposable Windows fixture config/proof paths and rendered Reg-signed QR independently decoded from actual headless browser. No live account or production release.
+
+- [011.04 native fixture clock continuity](docs/transactions/011.04-FIXTURE_CLOCK.md): developer-only clock advances and native fixture restarts retain elapsed lease time; packaged Website dev15 unchanged.

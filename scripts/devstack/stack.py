@@ -89,7 +89,7 @@ def stack(assets):
         # Developer-only handoff files, confined to the private disposable fixture root.
         from json import dumps
         win_cfg=root/"windows-fixture.json"
-        win_cfg.write_text(dumps({"profile":"synthetic-test","console_origin":url(gateway),"logistics_origin":url(operations),"offline_origin":url(staff_offline),"org_id":f.org,"event_id":f.event,"fixture_epoch":f.now},indent=2))
+        win_cfg.write_text(dumps({"profile":"synthetic-test","console_origin":url(gateway),"logistics_origin":url(operations),"offline_origin":url(staff_offline),"org_id":f.org,"event_id":f.event,"fixture_epoch":f.now,"fixture_created_epoch_ms":f.wall_epoch_ms},indent=2))
         proofs={}
         for role,secret in (("staff",f.staff_tokens[0]),("reg",f.reg_tokens[0])):
             path=root/(role+"-synthetic-proof.txt")
