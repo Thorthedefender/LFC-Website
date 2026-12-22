@@ -1,6 +1,6 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.4 (Transaction 004). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.5 (Transaction 005). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
@@ -8,8 +8,8 @@ Requirements: Python 3.12, isolated Foundation runtime dependencies as required,
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.4.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.4.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.5.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.5.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -20,5 +20,6 @@ Serve prints its assigned literal loopback address and port. For local HTTPS pro
 - [Transaction 002 presentation evidence](docs/transactions/002-UNIFIED_PRESENTATION.md)
 - [Transaction 003 editorial evidence](docs/transactions/003-EDITORIAL.md)
 - [Transaction 004 event information evidence](docs/transactions/004-EVENT_INFORMATION.md)
+- [Transaction 005 Staff views evidence](docs/transactions/005-AUTHORITATIVE_STAFF_VIEWS.md)
 
-Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for semantic structure, route denial, palette contrast, responsive CSS, exact verified Foundation JavaScript served and executed by a Node module harness. Real browser/mobile/keyboard and approved branding remain open. Create an isolated Website test content store using the CLI `--store-root /path/to/scratch migrate` with the test config; then serve with that root for published content routes. Run `python tests/editorial.py /path/to/candidate /path/to/pinned-staff-dev.12.pyz` for actual Staff-grant TLS, separate audience proof, scoped revision/preview/publish/unpublish and safe rendered public text. Staff roles are not persisted in Website. Protected browser editor session/forms and approved event publication integration remain later. Published `event-home` editorial revision enables the event information landing route; optional approved `venue-travel`, `faq`, `policies`, `support`, and `contact` pages appear only when published. No fabricated event details or messages sent. Actual Staff event lifecycle and schedule integration is next 005. All local development is subject to Thor's final product acceptance. GitHub Actions require separate owner approval; none used.
+Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for semantic structure, route denial, palette contrast, responsive CSS, exact verified Foundation JavaScript served and executed by a Node module harness. Real browser/mobile/keyboard and approved branding remain open. Create an isolated Website test content store using the CLI `--store-root /path/to/scratch migrate` with the test config; then serve with that root for published content routes. Run `python tests/editorial.py /path/to/candidate /path/to/pinned-staff-dev.12.pyz` for actual Staff-grant TLS, separate audience proof, scoped revision/preview/publish/unpublish and safe rendered public text. Staff roles are not persisted in Website. Protected browser editor session/forms and approved event publication integration remain later. Published `event-home` editorial revision enables the event information landing route; optional approved `venue-travel`, `faq`, `policies`, `support`, and `contact` pages appear only when published. No fabricated event details or messages sent. Actual scoped Staff event publication is required for event information; schedule uses verified Staff TLS, room/timezone filters and no stale fallback pretending availability. Test-only trusted in-memory staff session enables actual authorized operations dashboard over HTTPS; no live sign-in, no browser role assertion and no private caching. Run `python tests/staff_views.py /path/to/candidate /path/to/pinned-staff-dev.12.pyz`. Next 006 Registration presentation and account checkout. All local development is subject to Thor's final product acceptance. GitHub Actions require separate owner approval; none used.
