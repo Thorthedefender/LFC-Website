@@ -2,7 +2,10 @@
 from pathlib import Path
 from hashlib import sha256
 from base64 import b64encode
-import sys,uuid
+import sys,uuid,tempfile
+from io import BytesIO
+from PIL import Image
+from qr_decode import decode_pgm
 from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding,PublicFormat
 from playwright.sync_api import sync_playwright
@@ -23,7 +26,7 @@ def run(candidate,staff,reg,chrome):
             browser=p.chromium.launch(executable_path=str(chrome),headless=True,args=["--ignore-certificate-errors-spki-list="+pin])
             try:
                 origin=demo["url"]
-                def context(width,height):return browser.new_context(viewport={"width":width,"height":height})
+                def context(width,height):return browser.new_context(viewport={"width":width,"height":height},device_scale_factor=2 if width<600 else 1)
                 def layout(page):
                     assert page.locator("main h1").count()==1
                     widths=page.evaluate("({inner:innerWidth,scroll:document.documentElement.scrollWidth})")
@@ -52,6 +55,11 @@ def run(candidate,staff,reg,chrome):
                 page.get_by_role("link",name="View order and receipt").click();assert page.get_by_text("Receipt available for this order.").is_visible();layout(page)
                 page.get_by_role("button",name="Request signed badge 1").click();assert page.get_by_text("Signed test badge from Registration-System.",exact=False).is_visible();layout(page)
                 credential=page.locator("main code").inner_text();assert 50<len(credential)<=2048
+                bitmap=page.get_by_role("img",name="Signed test admission QR").screenshot()
+                with tempfile.TemporaryDirectory() as td:
+                    sample=Path(td)/"fixture.pgm"
+                    Image.open(BytesIO(bitmap)).convert("L").save(sample,format="PPM")
+                    assert decode_pgm(sample)==credential.encode()
                 assert page.goto(origin+"/staff").status==403;c.close()
                 c=context(1280,800);page=c.new_page();login(page,"staff")
                 assert page.url.endswith("/staff");layout(page)

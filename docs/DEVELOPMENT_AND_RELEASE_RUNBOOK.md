@@ -1,14 +1,14 @@
 # Unified local development and release gates
 
 ## Reproduce local evidence
-Use isolated Python dependencies from the Foundation and Website media locks, OpenSSL, and independently built development artifacts matching repository pins. No live data, passwords, card data or production access. The current developer stack expects Staff 0.1.0-dev.17 (c3d293180f2a4d8092bac6941981396e82bfb34a), Reg 0.1.0-dev.16 (e70e25ca07b584e16a0fa6ceb6a7906aca4ada43) and Foundation 0.1.0-dev.18 (b74d6af2f4ac6a5ff63da4d4f31559f3cb74e9c8).
+Use isolated Python dependencies from the Foundation and Website media locks, OpenSSL, and independently built development artifacts matching repository pins. No live data, passwords, card data or production access. The current developer stack expects Staff 0.1.0-dev.18 (9be718f7d50cde3bd4dfd7c341c6ac1039506dc8), Reg 0.1.0-dev.16 (e70e25ca07b584e16a0fa6ceb6a7906aca4ada43) and Foundation 0.1.0-dev.18 (b74d6af2f4ac6a5ff63da4d4f31559f3cb74e9c8).
 
 ```sh
-python scripts/demo.py --candidate /path/to/foundation-candidate --staff /path/to/lfc-staff-system-0.1.0-dev.17.pyz --reg /path/to/lfc-reg-system-0.1.0-dev.16.pyz
-python scripts/demo.py --candidate /path/to/foundation-candidate --staff /path/to/lfc-staff-system-0.1.0-dev.17.pyz --reg /path/to/lfc-reg-system-0.1.0-dev.16.pyz --serve
+python scripts/demo.py --candidate /path/to/foundation-candidate --staff /path/to/lfc-staff-system-0.1.0-dev.18.pyz --reg /path/to/lfc-reg-system-0.1.0-dev.16.pyz
+python scripts/demo.py --candidate /path/to/foundation-candidate --staff /path/to/lfc-staff-system-0.1.0-dev.18.pyz --reg /path/to/lfc-reg-system-0.1.0-dev.16.pyz --serve
 ```
 
-First command validates actual TLS services, public data, role separation and synthetic checkout; second prints local URLs and single-use codes in your terminal, with a generated public fixture certificate. Use a dedicated test browser profile with precise test certificate trust; never disable TLS globally. The same fixture provides public native feed configuration for Android. Codes are not production login. Do not expose ports outside loopback. Use fresh launch to reset test state. No external email/notification and no real charge. An actual Windows or Android device test must remain isolated; review device/SDK acceptance separately.
+First command validates actual TLS services, public data, role separation and synthetic checkout; second prints local URLs and single-use codes in your terminal, with a generated public fixture certificate. Use a dedicated test browser profile with precise test certificate trust; never disable TLS globally. The same fixture provides public native feed configuration for Android and Windows test configuration plus separate private synthetic proof files (never real account credentials). Windows test mode requires strict OS trust of the fixture certificate in an isolated developer environment. The explicit native developer config is local-only; do not copy proof files into source or share them. Codes are not production login. Do not expose ports outside loopback. Use fresh launch to reset test state. No external email/notification and no real charge. An actual Windows or Android device test must remain isolated; review device/SDK acceptance separately.
 
 ## Production acceptance checklist (not authorized by this development build)
 - Thor approves feature scope, role/audience policies, branding, privacy notice, retention and legal execution, payment rail/settlement, vendor refund policy.

@@ -65,6 +65,13 @@ def verify(demo):
     with ThreadPoolExecutor(max_workers=4) as workers:
         results=list(workers.map(lambda _: request(browser(),"/schedule")[0],range(20)))
     assert results==[200]*20
+    cfg=json.loads(demo["windows_config"].read_text())
+    assert cfg["profile"]=="synthetic-test" and cfg["event_id"]==demo["event"]
+    from uuid import uuid4
+    device=str(uuid4());gateway=cfg["offline_origin"]+f"/staff/v1/orgs/{demo['org']}/events/{demo['event']}/offline-console/{device}/enroll"
+    headers={"Authorization":"Bearer "+demo["windows_proofs"]["staff"].read_text(),"X-LFC-Reg-Proof":demo["windows_proofs"]["reg"].read_text(),"Content-Type":"application/json"}
+    with browser().open(Request(gateway,data=b"{}",headers=headers),timeout=5) as r:assert json.loads(r.read())=={"state":"enrolled"}
+    assert request(public,"/windows-fixture.json")[0]==404
     print("Complete synthetic Website/Staff/Reg TLS stack; public schedule/catalog/content, separate one-time sign-in, actual checkout and Staff finance verified. No live funds.")
 
 def main():
@@ -81,6 +88,8 @@ def main():
             print("Public URL:",demo["url"],"Fixture sign-in:",demo["url"]+"/__fixture/signin",flush=True)
             print("Public CA for explicit test client:",demo["ca"],flush=True)
             for role,code in demo["codes"].items():print(role,code,flush=True)
+            print("Windows fixture configuration:",demo["windows_config"],flush=True)
+            print("Private synthetic Staff/Reg proof files (do not share):",demo["windows_proofs"]["staff"],demo["windows_proofs"]["reg"],flush=True)
             print("Public native configuration:",json.dumps({"staff_origin":demo["staff_public"],"website_origin":demo["url"],"org_id":demo["org"],"event_id":demo["event"],"test_ca_file":str(demo["ca"])}),flush=True)
             print("Press Enter or Ctrl+C to stop and erase the disposable stores.",flush=True)
             try:input()
