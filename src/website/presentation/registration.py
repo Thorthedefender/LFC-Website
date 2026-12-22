@@ -24,9 +24,27 @@ def catalog_page(view):
                   status="Current provider availability")
 
 
-def account_page(session,history,catalog,*,notice=None):
+def account_page(session,history,catalog,profile_view,*,notice=None):
     csrf=session.csrf
-    body=form("profile",csrf,'<label for="display-name">Display name</label><input id="display-name" required maxlength="100" name="display_name">',"Create event profile")
+    profile=profile_view.get("profile");consents=profile_view.get("consents",[])
+    if profile is None:
+        body=form("profile",csrf,'<label for="display-name">Display name</label><input id="display-name" required maxlength="100" name="display_name">',"Create event profile")
+    else:
+        rid=profile["attendee_id"]
+        body='<section><h2>Current event profile</h2>'+form("profile-change",csrf,hidden("attendee_id",rid)+hidden("expected_revision",str(profile["revision"]))+
+            '<label for="display-name">Display name</label><input id="display-name" required maxlength="100" name="display_name" value="'+escape(profile["display_name"],quote=True)+'">',"Update profile")
+        body+='<h3>Test consent preferences</h3><p>These fixture policies are not approved production terms.</p>'
+        for purpose,label in (("registration-terms","Registration terms"),("optional-updates","Optional updates")):
+            existing=next((item for item in consents if item["purpose"]==purpose),None)
+            revision=existing["revision"] if existing else 0
+            state="withdrawn" if existing and existing["state"]=="granted" else "granted"
+            body+='<p>'+label+': '+escape(existing["state"] if existing else "Not recorded")+'</p>'
+            body+=form("consent",csrf,hidden("attendee_id",rid)+hidden("purpose",purpose)+hidden("state",state)+hidden("policy_version","fixture-v1")+hidden("expected_revision",str(revision)),
+                       ("Withdraw " if state=="withdrawn" else "Grant ")+label.lower()+" (test)")
+        body+='<h3>Privacy review</h3><p>Requests are reviewed; this does not delete or export records.</p>'
+        for kind in ("export-review","delete-review"):
+            body+=form("privacy",csrf,hidden("attendee_id",rid)+hidden("request_id",new_id())+hidden("kind",kind),"Request "+kind.replace("-"," "))
+        body+='</section>'
     body+='<section><h2>Reserve tickets</h2>'
     for t in catalog["tiers"]:
         body+='<article><h3>'+escape(t["name"])+'</h3><p>'+money(t["price_minor"])+' · '+str(t["remaining"])+' remaining</p>'
@@ -36,13 +54,15 @@ def account_page(session,history,catalog,*,notice=None):
                 '<label for="q-'+req+'">Quantity</label><input id="q-'+req+'" type="number" name="quantity" min="1" max="10" value="1" required>',"Reserve and add to cart")
         body+='</article>'
     body+='</section><section><h2>Current cart</h2><p>Reservation and final amounts are verified by Registration-System.</p>'
-    body+=form("checkout",csrf,"","Review and create order")+'</section><section><h2>Registration history</h2>'
+    body+=form("checkout",csrf,"","Review and create order")+form("new-cart",csrf,"","Start another cart")+'</section><section><h2>Registration history</h2>'
     rows=history.get("orders",[])
     if type(rows) is not list or len(rows)>100:raise ValueError("INVALID_HISTORY")
     for row in rows:
         from lfc_foundation.values import parse_id
         parse_id(row["order_id"])
         body+='<article><h3>'+escape(row["state"])+'</h3><p>'+money(row["total_minor"])+'</p><a href="/attendee/orders/'+row["order_id"]+'">View order and receipt</a></article>'
+        if row["state"]=="pending":
+            body+=form("order-cancel",csrf,hidden("order_id",row["order_id"]),"Cancel pending order")
         if row["order_id"]==session.order_id and row["state"]=="pending":
             body+=form("test-payment",csrf,"","Simulate test payment (no real charge)")
         if row["order_id"]==session.order_id and row["state"]=="confirmed":
@@ -52,9 +72,19 @@ def account_page(session,history,catalog,*,notice=None):
     return layout("/attendee","Attendee account",body,realm="attendee",status=notice or "Verified test session; no real payments")
 
 
-def receipt_page(value):
+def receipt_page(value,lines=None,session=None):
     body='<p>'+escape(value["status_label"])+'</p><p>Order total: '+money(value["total_minor"])+'</p><p>Payment: '+escape(value["payment_status"])+'</p>'
     if value["receipt_available"]:body+='<p>Receipt available for this order.</p>'
+    if lines is not None and session is not None and lines.get("state")=="confirmed":
+        from lfc_foundation.values import parse_id
+        parse_id(lines["order_id"])
+        rows=lines.get("lines")
+        if type(rows) is not list or len(rows)>20:raise ValueError("INVALID_ORDER_LINES")
+        for line in rows:
+            if type(line) is not dict or set(line)!={"hold_id","quantity"} or type(line["quantity"]) is not int or not 1<=line["quantity"]<=10:raise ValueError("INVALID_ORDER_LINE")
+            parse_id(line["hold_id"])
+            for slot in range(1,line["quantity"]+1):
+                body+=form("order-badge",session.csrf,hidden("order_id",lines["order_id"])+hidden("hold_id",line["hold_id"])+hidden("slot",str(slot)),"Request signed badge "+str(slot))
     body+='<p><a href="/attendee">Return to account</a></p>'
     return layout("/attendee","Registration receipt",body,realm="attendee")
 

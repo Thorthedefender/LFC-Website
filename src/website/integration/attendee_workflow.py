@@ -1,8 +1,11 @@
 """Server-side attendee action adapter with exact form fields and CSRF."""
 from hmac import compare_digest
-from lfc_foundation.values import parse_id
+from lfc_foundation.values import parse_id,new_id
 
-FIELDS={"profile":{"display_name"},"reserve":{"tier_id","request_id","quantity"},"checkout":set(),"test-payment":set(),"badge":{"hold_id"},"logout":set()}
+FIELDS={"profile":{"display_name"},"profile-change":{"attendee_id","display_name","expected_revision"},
+        "consent":{"attendee_id","purpose","state","policy_version","expected_revision"},
+        "privacy":{"attendee_id","request_id","kind"},"order-cancel":{"order_id"},
+        "order-badge":{"order_id","hold_id","slot"},"new-cart":set(),"reserve":{"tier_id","request_id","quantity"},"checkout":set(),"test-payment":set(),"badge":{"hold_id"},"logout":set()}
 
 
 def dispatch(client,session,action,fields):
@@ -15,6 +18,40 @@ def dispatch(client,session,action,fields):
         if action=="profile":
             result=call("profile-create",{"attendee_id":session.profile_id,"display_name":body["display_name"]})
             return "Profile: "+str(result.get("state","unavailable"))
+        if action in ("profile-change","consent","privacy"):
+            resource=body.pop("attendee_id");parse_id(resource)
+            profile=call("profile-current").get("profile")
+            if not profile or profile["attendee_id"]!=resource:raise ValueError("PROFILE_MISMATCH")
+            if action in ("profile-change","consent"):
+                revision=body["expected_revision"]
+                if not revision.isascii() or not revision.isdigit() or len(revision)>9:raise ValueError("INVALID_REVISION")
+                body["expected_revision"]=int(revision)
+            if action=="consent" and (body["purpose"] not in ("registration-terms","optional-updates")
+                or body["state"] not in ("granted","withdrawn") or body["policy_version"]!="fixture-v1"):
+                raise ValueError("INVALID_CONSENT")
+            if action=="privacy" and body["kind"] not in ("export-review","delete-review"):raise ValueError("INVALID_PRIVACY")
+            op={"profile-change":"change","consent":"consent","privacy":"privacy"}[action]
+            result=client.portal_call(session.token,session.reg_session,"profiles",resource,op,body)
+            return str(result["status_label"])
+        if action=="order-cancel":
+            result=client.portal_call(session.token,session.reg_session,"orders",body["order_id"],"cancel")
+            return str(result["status_label"])
+        if action=="new-cart":
+            history=call("history")
+            current=next((r for r in history["orders"] if r["order_id"]==session.order_id),None)
+            if (current and current["state"]=="pending") or (current is None and session.hold_ids):
+                return "Current cart/order has unresolved holds or payment."
+            session.cart_id,session.order_id,session.payment_id=new_id(),new_id(),new_id()
+            session.hold_ids=[]
+            return "New cart ready."
+        if action=="order-badge":
+            parse_id(body["order_id"]);parse_id(body["hold_id"])
+            if not body["slot"].isascii() or not body["slot"].isdigit() or len(body["slot"])>2:raise ValueError("INVALID_SLOT")
+            slot=int(body["slot"])
+            lines=call("order-lines",{"order_id":body["order_id"]})
+            if lines.get("order_id")!=body["order_id"] or lines.get("state")!="confirmed" or not any(r["hold_id"]==body["hold_id"] and 1<=slot<=r["quantity"] for r in lines["lines"]):
+                raise ValueError("ORDER_LINE_DENIED")
+            return call("badge-issue",{"order_id":body["order_id"],"hold_id":body["hold_id"],"slot":slot})
         if action=="reserve":
             parse_id(body["tier_id"]);parse_id(body["request_id"])
             if not body["quantity"].isascii() or not body["quantity"].isdigit() or len(body["quantity"])>2:

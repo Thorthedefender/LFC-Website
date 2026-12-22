@@ -1,11 +1,11 @@
 {
-  "artifact_sha256": "86e1a975677c5cf26330f36b2903eac905cbe4e84b82f800acdd090d3ceea5a8",
+  "artifact_sha256": "4ccf11f1648e4076780406104fc24dbb33437a62c2dff717a30303850a93cd29",
   "contracts": {
     "reg-portal-v1.json": "318860b75d376be679a0e3799f2a8719fbedb597044f2cd84fb75a2815b6e58a",
-    "reg-registration-v1.json": "0d1e6cc5e5eea16213e57eff2b383464c2f73405c75c694552f9f9ccdf788768"
+    "reg-registration-v1.json": "f2fbf06a5e6d2854e6bfcd8dfd4b0c745bfa32103f75003bf9d73c3170ae2814"
   },
   "provider": "LFC-Reg-System",
-  "source_commit": "2fe79944b618f0e1bf7f56eddd4f387cfaeafd72",
+  "source_commit": "77216a9e417494476060b2da41a9d174aa1998b9",
   "status": "development-only",
-  "version": "0.1.0-dev.13"
+  "version": "0.1.0-dev.15"
 }

@@ -91,7 +91,8 @@ class Handler(BaseHTTPRequestHandler):
                     match=re.fullmatch(r"/attendee/orders/([a-f0-9-]{36})",self.path)
                     if not match:return self._json(404,{"code":"NOT_FOUND"})
                     value=self.server.registration.receipt(session.token,session.reg_session,match.group(1))
-                    page=receipt_page(value)
+                    lines=self.server.registration.command(session.token,"order-lines",session.bind({"order_id":match.group(1)}))
+                    page=receipt_page(value,lines,session)
                 return self.respond(200,page,"text/html; charset=utf-8")
             except Exception:return self.respond(503,restricted_page(self.path),"text/html; charset=utf-8")
         if cookie is not None:
@@ -166,10 +167,12 @@ class Handler(BaseHTTPRequestHandler):
         with session.lock:
             history=self.server.registration.command(session.token,"history",session.bind())
             catalog=self.server.registration.catalog()
-            return account_page(session,history,catalog,notice=notice)
+            profile=self.server.registration.command(session.token,"profile-current",session.bind())
+            if profile.get("profile"):session.profile_id=profile["profile"]["attendee_id"]
+            return account_page(session,history,catalog,profile,notice=notice)
 
     def do_POST(self):
-        route=re.fullmatch(r"/attendee/(profile|reserve|checkout|test-payment|badge|logout)",self.path)
+        route=re.fullmatch(r"/attendee/(profile|profile-change|consent|privacy|reserve|checkout|test-payment|badge|order-badge|order-cancel|new-cart|logout)",self.path)
         if not route:return self._json(405,{"code":"METHOD_DENIED"})
         if (not self.server.secure or self.server.attendee_sessions is None or self.headers.get("Authorization") is not None
             or len(self.headers.get_all("Cookie",[]))!=1 or self.headers.get("Origin")!=f"https://127.0.0.1:{self.server.server_port}"):
@@ -193,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
             self.server.attendee_sessions.close(cookie,session)
             return self.respond(200,restricted_page("/attendee"),"text/html; charset=utf-8",clear_attendee=True)
         try:
-            page=badge_page(result) if route.group(1)=="badge" else self.attendee_page(session,result)
+            page=badge_page(result) if route.group(1) in ("badge","order-badge") else self.attendee_page(session,result)
             return self.respond(200,page,"text/html; charset=utf-8")
         except Exception:return self.respond(503,layout("/attendee","Request outcome unavailable","<p>Reload your Registration history before retrying.</p>",realm="attendee"),"text/html; charset=utf-8")
     do_PUT=do_DELETE=do_PATCH=do_HEAD=do_POST
