@@ -1,7 +1,7 @@
 """Server-rendered public navigation and denied account shells."""
 from html import escape
 
-PUBLIC_ROUTES = {"/": "Home", "/schedule": "Schedule", "/about": "About LFC", "/registration": "Tickets", "/news": "News", "/vendors": "Vendors", "/panels": "Panels"}
+PUBLIC_ROUTES = {"/": "Home", "/schedule": "Schedule", "/about": "About LFC", "/registration": "Tickets", "/news": "News", "/vendors": "Vendors", "/panels": "Panels", "/search": "Search"}
 
 
 def layout(path, title, content, *, realm="public", status=None):
@@ -15,6 +15,7 @@ def layout(path, title, content, *, realm="public", status=None):
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)} | Louisiana Furry Convention</title>
+<meta name="description" content="{escape(title,quote=True)} — Louisiana Furry Convention development preview">
 <link rel="stylesheet" href="/assets/theme.css"><script type="module" src="/assets/navigation.mjs"></script></head>
 <body data-realm="{realm}">
 <a class="skip" href="#main">Skip to content</a>
