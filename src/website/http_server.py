@@ -7,6 +7,9 @@ from importlib.resources import files
 from .presentation.pages import public_page, restricted_page, editorial_page, layout
 from .presentation.event_pages import event_page, organization_page
 from .presentation.operations import schedule_page, staff_dashboard
+from .presentation.console import console_page,SECTIONS,FORMS,_allowed
+from .integration.console_workflow import invoke_form
+from .integration.console import ConsoleDenied
 from .integration.staff import PublicStaffClient
 from .integration.staff_sessions import StaffSessions
 from .integration.attendee_sessions import AttendeeSessions,COOKIE as ATTENDEE_COOKIE
@@ -58,7 +61,7 @@ class Handler(BaseHTTPRequestHandler):
     sys_version=""
     def log_message(self,*args):pass
 
-    def respond(self,code,payload,content_type,*,clear_attendee=False):
+    def respond(self,code,payload,content_type,*,clear_attendee=False,clear_staff=False):
         self.send_response(code)
         self.send_header("Content-Type",content_type)
         self.send_header("Cache-Control","no-store")
@@ -66,6 +69,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy","no-referrer")
         self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         self.send_header("X-Robots-Tag","noindex, nofollow")
+        if clear_staff:self.send_header("Set-Cookie","lfc_staff_session=; Secure; HttpOnly; SameSite=Strict; Path=/staff; Max-Age=0")
         if clear_attendee:self.send_header("Set-Cookie","lfc_attendee_session=; Secure; HttpOnly; SameSite=Strict; Path=/attendee; Max-Age=0")
         self.send_header("Content-Length",str(len(payload)))
         self.send_header("Connection","close")
@@ -96,14 +100,29 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,page,"text/html; charset=utf-8")
             except Exception:return self.respond(503,restricted_page(self.path),"text/html; charset=utf-8")
         if cookie is not None:
-            if (not self.server.secure or self.server.staff_sessions is None or self.path not in ("/staff","/staff/operations")
+            if (not self.server.secure or self.server.staff_sessions is None or (self.path not in ("/staff","/staff/operations","/staff/console") and not self.path.startswith("/staff/console/"))
                 or len(self.headers.get_all("Cookie",[]))!=1):
                 return self._json(400,{"code":"CREDENTIALS_NOT_ACCEPTED"})
             session=self.server.staff_sessions.get(cookie)
             if session is None:return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
             try:
+                console=self.server.staff_sessions.console
+                if console is not None and (self.path in ("/staff","/staff/console") or self.path.startswith("/staff/console/")):
+                    section=self.path.removeprefix("/staff/console/") if self.path.startswith("/staff/console/") else None
+                    context=console.session(session.token,session.scope)
+                    if section is not None and (section not in SECTIONS or not _allowed(section,set(context["scope_hints"]))):
+                        return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
+                    result=None
+                    if section is not None:
+                        permission,commands=SECTIONS[section]
+                        if commands and permission in context["scope_hints"]:
+                            command=commands[0]
+                            body={"limit":50} if command=="incident-queue" else {}
+                            result=console.call(session.token,session.scope,command,body,session.reg_token)
+                    return self.respond(200,console_page(session,context,section,result),"text/html; charset=utf-8")
                 result=self.server.staff_sessions.client.dashboard(session.token,session.scope)
                 return self.respond(200,staff_dashboard(result),"text/html; charset=utf-8")
+            except ConsoleDenied:return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
             except Exception:return self.respond(503,restricted_page(self.path),"text/html; charset=utf-8")
         if self.path in ("/healthz","/readyz"):
             try:code,result=self.server.runtime.report(self.path=="/readyz")
@@ -171,7 +190,52 @@ class Handler(BaseHTTPRequestHandler):
             if profile.get("profile"):session.profile_id=profile["profile"]["attendee_id"]
             return account_page(session,history,catalog,profile,notice=notice)
 
+    def staff_post(self,section):
+        if (not self.server.secure or self.server.staff_sessions is None or self.server.staff_sessions.console is None
+            or self.headers.get("Authorization") is not None or len(self.headers.get_all("Cookie",[]))!=1
+            or self.headers.get("Origin")!=f"https://127.0.0.1:{self.server.server_port}"):
+            return self._json(403,{"code":"DENIED"})
+        session=self.server.staff_sessions.get(self.headers.get("Cookie"))
+        if session is None:return self._json(403,{"code":"DENIED"})
+        try:
+            if (len(self.headers.get_all("Content-Length",[]))!=1 or self.headers.get("Transfer-Encoding") is not None
+                or self.headers.get("Content-Type")!="application/x-www-form-urlencoded"):raise ValueError
+            n=int(self.headers["Content-Length"])
+            if not 0<n<=32768:raise ValueError
+            raw=self.rfile.read(n)
+            if len(raw)!=n:raise ValueError
+            values=parse_qs(raw.decode("utf-8"),keep_blank_values=True,strict_parsing=True,max_num_fields=16)
+            if any(len(v)!=1 for v in values.values()):raise ValueError
+            console=self.server.staff_sessions.console
+            context=console.session(session.token,session.scope)
+            if section not in SECTIONS or not _allowed(section,set(context["scope_hints"])):return self._json(403,{"code":"DENIED"})
+            result=invoke_form(console,session,section,{k:v[0] for k,v in values.items()})
+            return self.respond(200,console_page(session,context,section,result),"text/html; charset=utf-8")
+        except ConsoleDenied:return self._json(403,{"code":"DENIED"})
+        except ValueError:return self._json(400,{"code":"INVALID_FORM"})
+        except Exception:return self.respond(503,layout("/staff","Operation unavailable","<p>Check the current owning provider state before retrying.</p>",realm="staff"),"text/html; charset=utf-8")
+
     def do_POST(self):
+        if self.path=="/staff/logout":
+            if (not self.server.secure or self.server.staff_sessions is None or len(self.headers.get_all("Cookie",[]))!=1
+                or self.headers.get("Authorization") is not None or self.headers.get("Origin")!=f"https://127.0.0.1:{self.server.server_port}"):
+                return self._json(403,{"code":"DENIED"})
+            cookie=self.headers.get("Cookie");session=self.server.staff_sessions.get(cookie)
+            if session is None:return self._json(403,{"code":"DENIED"})
+            try:
+                from hmac import compare_digest
+                if (len(self.headers.get_all("Content-Length",[]))!=1 or self.headers.get("Transfer-Encoding") is not None or self.headers.get("Content-Type")!="application/x-www-form-urlencoded"):raise ValueError
+                n=int(self.headers["Content-Length"])
+                if not 0<n<=512:raise ValueError
+                raw=self.rfile.read(n)
+                if len(raw)!=n:raise ValueError
+                fields=parse_qs(raw.decode("utf-8"),strict_parsing=True,max_num_fields=1)
+                if set(fields)!={"csrf"} or len(fields["csrf"])!=1 or not compare_digest(fields["csrf"][0],session.csrf):raise ValueError
+            except (ValueError,TypeError):return self._json(400,{"code":"INVALID_FORM"})
+            self.server.staff_sessions.revoke(cookie.split("=",1)[1])
+            return self.respond(200,restricted_page("/staff"),"text/html; charset=utf-8",clear_staff=True)
+        staff_route=re.fullmatch(r"/staff/console/([a-z-]{1,30})",self.path)
+        if staff_route:return self.staff_post(staff_route.group(1))
         route=re.fullmatch(r"/attendee/(profile|profile-change|consent|privacy|reserve|checkout|test-payment|badge|order-badge|order-cancel|new-cart|logout)",self.path)
         if not route:return self._json(405,{"code":"METHOD_DENIED"})
         if (not self.server.secure or self.server.attendee_sessions is None or self.headers.get("Authorization") is not None
