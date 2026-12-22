@@ -4,13 +4,18 @@ import json
 from lfc_foundation.security import TlsServerPolicy
 
 from importlib.resources import files
-from .presentation.pages import public_page, restricted_page
+from .presentation.pages import public_page, restricted_page, editorial_page
+import re
+from lfc_foundation.data import LocalStore,StoreConfig
+from .editorial.authority import Scope
+from .editorial.service import public_view
 
 
 
 class LocalServer(HTTPServer):
-    def __init__(self,port,runtime,tls=None,assets=None):
+    def __init__(self,port,runtime,tls=None,assets=None,store_root=None):
         self.runtime=runtime
+        self.store_root=store_root
         self.assets = {"/assets/theme.css": (files("website.presentation").joinpath("theme.css").read_bytes(),"text/css; charset=utf-8"),
                        "/assets/navigation.mjs": (files("website.presentation").joinpath("navigation.mjs").read_bytes(),"text/javascript; charset=utf-8")}
         for name,body in (assets or {}).items():
@@ -59,6 +64,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in self.server.assets:
             payload,content_type=self.server.assets[self.path]
             return self.respond(200,payload,content_type)
+        match=re.fullmatch(r"/events/([a-f0-9-]{36})/([a-f0-9-]{36})/pages/([a-z0-9-]{1,80})",self.path)
+        if match and self.server.store_root is not None:
+            try:
+                org,event,slug=match.groups()
+                with LocalStore(StoreConfig(self.server.store_root,"LFC-Website","test")) as store:
+                    value=public_view(store,Scope(org,event),slug)
+                if value is not None:return self.respond(200,editorial_page(self.path,value),"text/html; charset=utf-8")
+            except Exception:return self._json(503,{"code":"UNAVAILABLE"})
+            return self._json(404,{"code":"NOT_FOUND"})
         page=public_page(self.path)
         if page is not None:return self.respond(200,page,"text/html; charset=utf-8")
         if self.path in ("/staff","/attendee") or self.path.startswith("/staff/") or self.path.startswith("/attendee/"):

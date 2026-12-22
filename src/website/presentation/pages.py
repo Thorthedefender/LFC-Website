@@ -46,3 +46,9 @@ def restricted_page(path):
     title="Staff workspace" if realm=="staff" else "Attendee account"
     return layout(path,title,'<p>Sign-in has not been enabled for this development preview. No private records or operations are available.</p><p><a href="/">Return to the public home</a></p>',
                   realm=realm,status="Authentication unavailable")
+
+
+def editorial_page(path,value):
+    # Treat all editorial text as text, never enable arbitrary markup.
+    paragraphs="".join("<p>"+escape(line)+"</p>" for line in value["body"].splitlines() if line.strip())
+    return layout(path,value["title"],"<article>"+paragraphs+"</article>")
