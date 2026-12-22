@@ -49,6 +49,7 @@ def run(candidate,staff,reg,chrome):
                 c=context(390,844);page=c.new_page();login(page,"attendee")
                 assert page.url.endswith("/attendee");layout(page)
                 page.get_by_label("Display name").fill("Synthetic browser demo");page.get_by_role("button",name="Create event profile").click()
+                reference=page.get_by_text("Registration reference:",exact=False).locator("code").inner_text();assert str(uuid.UUID(reference))==reference
                 page.get_by_role("button",name="Reserve and add to cart").click();page.get_by_text("Cart: added",exact=True).wait_for()
                 page.get_by_role("button",name="Review and create order").click();page.get_by_text("Order: pending",exact=True).wait_for()
                 page.get_by_role("button",name="Simulate test payment (no real charge)").click();page.get_by_text("Synthetic payment: captured",exact=True).wait_for()
@@ -71,7 +72,28 @@ def run(candidate,staff,reg,chrome):
                     page.locator("#desk-checkin-scan_id").fill(scan);page.locator("#desk-checkin-credential").fill(credential)
                     page.get_by_role("button",name="Check in signed test badge").click()
                     assert page.get_by_text("confirmed",exact=True).is_visible()
+                page.get_by_label("Attendee registration reference (UUID)").fill(reference);page.get_by_role("button",name="Lookup attendee").click()
+                assert page.get_by_role("heading",name="Synthetic browser demo").is_visible()
+                page.get_by_label("Select authorized badge").select_option(index=0);page.get_by_role("button",name="Review badge replacement").click()
+                assert page.get_by_role("heading",name="Review test badge replacement").is_visible()
+                page.get_by_role("button",name="Confirm exact badge replacement").click();layout(page)
+                assert page.get_by_role("heading",name="Replacement revision 2").is_visible()
+                bitmap=page.get_by_role("img",name="Signed test admission QR").screenshot()
+                with tempfile.TemporaryDirectory() as td:
+                    sample=Path(td)/"replacement.pgm"
+                    bounds=page.get_by_role("img",name="Signed test admission QR").bounding_box()
+                    assert abs(bounds["width"]-bounds["height"])<0.01,bounds
+                    pixels=Image.open(BytesIO(bitmap)).convert("L")
+                    # Chromium clips a fractional-position square to enclosing
+                    # integral device pixels; at most one edge pixel is extra.
+                    assert abs(pixels.width-pixels.height)<=1,pixels.size
+                    side=min(pixels.size);pixels.crop((0,0,side,side)).save(sample,format="PPM")
+                    replacement_token=decode_pgm(sample).decode()
+                assert replacement_token!=credential and replacement_token.startswith("LFCB1.")
+                for token,expected in ((credential,"revoked-or-unknown"),(replacement_token,"already-confirmed")):
+                    page.locator("#desk-checkin-scan_id").fill(str(uuid.uuid4()));page.locator("#desk-checkin-credential").fill(token)
+                    page.get_by_role("button",name="Check in signed test badge").click();assert page.get_by_text(expected,exact=True).is_visible()
                 assert page.goto(origin+"/attendee").status==403;c.close()
-                print("Actual Chrome desktop/mobile, keyboard skip focus, real attendee form checkout/receipt/badge, Staff finance, duplicate check-in, and realm isolation passed.")
+                print("Actual Chrome desktop/mobile, keyboard skip focus, real attendee form checkout/receipt/badge, Staff finance, duplicate check-in, reviewed badge replacement QR and unchanged admission, and realm isolation passed.")
             finally:browser.close()
 if __name__=="__main__":run(*(Path(s) for s in sys.argv[1:]))

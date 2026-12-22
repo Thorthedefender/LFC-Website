@@ -32,7 +32,7 @@ def account_page(session,history,catalog,profile_view,*,notice=None):
         body=form("profile",csrf,'<label for="display-name">Display name</label><input id="display-name" required maxlength="100" name="display_name">',"Create event profile")
     else:
         rid=profile["attendee_id"]
-        body='<section><h2>Current event profile</h2>'+form("profile-change",csrf,hidden("attendee_id",rid)+hidden("expected_revision",str(profile["revision"]))+
+        body='<section><h2>Current event profile</h2><p>Registration reference: <code>'+escape(rid)+'</code></p><p>Provide this exact reference to authorized staff for registration assistance.</p>'+form("profile-change",csrf,hidden("attendee_id",rid)+hidden("expected_revision",str(profile["revision"]))+
             '<label for="display-name">Display name</label><input id="display-name" required maxlength="100" name="display_name" value="'+escape(profile["display_name"],quote=True)+'">',"Update profile")
         body+='<h3>Test consent preferences</h3><p>These fixture policies are not approved production terms.</p>'
         for purpose,label in (("registration-terms","Registration terms"),("optional-updates","Optional updates")):

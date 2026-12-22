@@ -2,6 +2,7 @@
 from html import escape
 from .pages import layout
 from .registration import hidden
+from .desk import desk_panel
 
 # Commands are selected by vetted UI definitions; owning provider independently authorizes each.
 SECTIONS={
@@ -42,10 +43,8 @@ FORMS={
            ("incident-transition","staff.incident.manage",("incident","revision","target"),"Change incident state")],
  "finance":[],
  "privacy":[("desk-privacy-review","reg.registration.manage",("request_id","decision"),"Record non-destructive privacy review")],
- "desk":[("desk-lookup","reg.attendee.lookup",("attendee_id",),"Lookup attendee"),
-         ("desk-adjust","reg.registration.manage",("attendee_id","display_name","expected_revision"),"Adjust registration display name"),
+ "desk":[("desk-adjust","reg.registration.manage",("attendee_id","display_name","expected_revision"),"Adjust registration display name"),
          ("desk-checkin","reg.badge.checkin",("scan_id","credential"),"Check in signed test badge"),
-         ("desk-reissue","reg.badge.reprint",("badge_id","request_id"),"Reissue test badge"),
          ("desk-refund-request","reg.refund.request",("request_id","payment_id","amount_minor"),"Request synthetic refund"),
          ("desk-refund-approve","reg.refund.execute",("request_id",),"Approve synthetic refund"),
          ("desk-refund-execute","reg.refund.execute",("request_id",),"Execute approved synthetic refund"),
@@ -71,12 +70,13 @@ def safe_value(value,depth=0):
     return "<span>"+escape(str(value))+"</span>"
 
 
-def console_page(session,context,section=None,result=None):
+def console_page(session,context,section=None,result=None,desk_result=None):
     hints=set(context["scope_hints"])
     nav="<nav aria-label=\"Staff console\"><ul>"+''.join('<li><a href="/staff/console/'+s+'">'+escape(s.title())+"</a></li>" for s in SECTIONS if _allowed(s,hints))+"</ul></nav>"
     content='<p>Event: '+escape(context["event_label"])+' · Role: '+escape(context["role"])+'</p>'+nav
     if section is not None:
         if section not in SECTIONS or not _allowed(section,hints):raise ValueError("SECTION_DENIED")
+        if section=="desk":content+=desk_panel(session,context,desk_result)
         if result is not None:content+='<section aria-label="Authoritative result">'+safe_value(result)+'</section>'
         for command,permission,fields,label in FORMS[section]:
             if permission and permission not in hints:continue
