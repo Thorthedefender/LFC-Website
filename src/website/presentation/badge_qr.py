@@ -14,4 +14,5 @@ def badge_qr(credential):
             length=x-start
             runs.append(f"M{start+4} {y+4}h{length}v1h-{length}z")
     path="".join(runs)
-    return f'<svg class="badge-qr" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {dimension} {dimension}" role="img" aria-label="Signed test admission QR" shape-rendering="crispEdges"><rect width="{dimension}" height="{dimension}" fill="#fff"/><path d="{path}" fill="#000"/></svg>'
+    pixels=dimension*max(1,min(4,320//dimension))
+    return f'<svg class="badge-qr" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {dimension} {dimension}" width="{pixels}" height="{pixels}" role="img" aria-label="Signed test admission QR" shape-rendering="crispEdges"><rect width="{dimension}" height="{dimension}" fill="#fff"/><path d="{path}" fill="#000"/></svg>'
