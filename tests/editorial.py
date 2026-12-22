@@ -117,11 +117,34 @@ def run(candidate,staff_package):
                                             self.assertIn(b"UNPUBLISHED REVISION",public()[1])
                                             self.assertEqual(call("unpublish",publisher,{"expected":2})[0],200)
                                             self.assertEqual(public()[0],404)
+                                            # Event information pages require published overview and only link published sections.
+                                            old_page=page;page=new_id()
+                                            overview={"slug":"event-home","expected":0,"title":"Synthetic convention overview","body":"Synthetic approved overview"}
+                                            self.assertEqual(call("draft",editor,overview)[0],200)
+                                            def event_info(suffix=""):
+                                                try:
+                                                    with urllib.request.urlopen(f"https://127.0.0.1:{web_server.server_port}/events/{scope.org_id}/{scope.edition_id}"+suffix,context=ctx,timeout=3) as response:
+                                                        return response.status,response.read()
+                                                except urllib.error.HTTPError as exc:return exc.code,exc.read()
+                                            self.assertEqual(event_info()[0],404)
+                                            self.assertEqual(call("publish",publisher,{"expected":1})[0],200)
+                                            self.assertEqual(event_info()[0],200)
+                                            self.assertNotIn(b"/info/venue-travel",event_info()[1])
+                                            page=new_id()
+                                            travel={"slug":"venue-travel","expected":0,"title":"Synthetic travel","body":"Fixture-only venue guidance <script>not executable</script>"}
+                                            self.assertEqual(call("draft",editor,travel)[0],200)
+                                            self.assertEqual(event_info("/info/venue-travel")[0],404)
+                                            self.assertEqual(call("publish",publisher,{"expected":1})[0],200)
+                                            self.assertIn(b"/info/venue-travel",event_info()[1])
+                                            self.assertIn(b"&lt;script&gt;not executable&lt;/script&gt;",event_info("/info/venue-travel")[1])
+                                            self.assertEqual(call("unpublish",publisher,{"expected":1})[0],200)
+                                            self.assertEqual(event_info("/info/venue-travel")[0],404)
+                                            page=old_page
                                             self.assertEqual(staff_auth.offboard(admins[0],scope,editor[2]),"offboarded")
                                             self.assertEqual(call("draft",editor,{**content,"expected":2})[0],403)
-                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM editorial_revisions").fetchone()[0],2)
-                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM editorial_publication_history").fetchone()[0],3)
-                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM lfc_audit_v1").fetchone()[0],6)
+                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM editorial_revisions").fetchone()[0],4)
+                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM editorial_publication_history").fetchone()[0],6)
+                                            self.assertEqual(web_store.connection.execute("SELECT count(*) FROM lfc_audit_v1").fetchone()[0],11)
                                         finally:
                                             editor_server.shutdown();web_server.shutdown();t1.join(3);t2.join(3)
                                 finally:runtime.stop()

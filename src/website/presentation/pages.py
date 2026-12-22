@@ -1,7 +1,7 @@
 """Server-rendered public navigation and denied account shells."""
 from html import escape
 
-PUBLIC_ROUTES = {"/": "Home", "/schedule": "Schedule"}
+PUBLIC_ROUTES = {"/": "Home", "/schedule": "Schedule", "/about": "About LFC"}
 
 
 def layout(path, title, content, *, realm="public", status=None):
@@ -31,7 +31,7 @@ def public_page(path):
         return layout(path,"Louisiana Furry Convention",'''
 <section class="hero"><p class="lead">A single home for convention information, attendee registration and staff operations.</p>
 <p>This is a development preview. Event dates, venue details and ticket sales will appear after authorized publication.</p>
-<a class="button" href="/schedule">View the schedule</a></section>
+<a class="button" href="/schedule">View the schedule</a> <a href="/about">About LFC</a></section>
 <section aria-labelledby="explore"><h2 id="explore">Explore LFC</h2>
 <div class="cards"><article><h3>Attendees</h3><p>Registration and account services will be connected to the Registration system.</p><a href="/attendee">Attendee access</a></article>
 <article><h3>Staff</h3><p>Authorized operations use the same website, with separate protected staff access.</p><a href="/staff">Staff access</a></article></div></section>''')

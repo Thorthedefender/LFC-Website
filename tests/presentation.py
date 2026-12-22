@@ -42,9 +42,9 @@ def run(candidate):
             with urllib.request.urlopen(base+route,timeout=3) as r:return r.status,r.headers,r.read()
         except urllib.error.HTTPError as exc:return exc.code,exc.headers,exc.read()
     try:
-        for route in ("/","/schedule","/staff","/staff/operations","/attendee/orders"):
+        for route in ("/","/schedule","/about","/staff","/staff/operations","/attendee/orders"):
             status,headers,body=get(route)
-            assert status==(200 if route in ("/","/schedule") else 403)
+            assert status==(200 if route in ("/","/schedule","/about") else 403)
             assert headers["Cache-Control"]=="no-store" and "frame-ancestors 'none'" in headers["Content-Security-Policy"]
             page=Page(body)
             assert page.find("html",lang="en") and page.find("meta",name="viewport")

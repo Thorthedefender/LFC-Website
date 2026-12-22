@@ -44,3 +44,5 @@ footer { border-top: 1px solid var(--border); padding: 1.5rem clamp(1rem, 5vw, 4
   .account-links { margin-inline-start: 0; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+
+.event-nav { background: white; border: 1px solid var(--border); border-radius: .5rem; padding: .5rem .9rem; margin-bottom: 1.25rem; }

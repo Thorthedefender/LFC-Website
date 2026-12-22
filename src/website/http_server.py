@@ -5,6 +5,7 @@ from lfc_foundation.security import TlsServerPolicy
 
 from importlib.resources import files
 from .presentation.pages import public_page, restricted_page, editorial_page
+from .presentation.event_pages import event_page, organization_page
 import re
 from lfc_foundation.data import LocalStore,StoreConfig
 from .editorial.authority import Scope
@@ -64,6 +65,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in self.server.assets:
             payload,content_type=self.server.assets[self.path]
             return self.respond(200,payload,content_type)
+        if self.path=="/about":return self.respond(200,organization_page(),"text/html; charset=utf-8")
+        event_match=re.fullmatch(r"/events/([a-f0-9-]{36})/([a-f0-9-]{36})(?:/info/([a-z-]{1,40}))?",self.path)
+        if event_match:
+            if self.server.store_root is None:return self._json(404,{"code":"NOT_FOUND"})
+            try:
+                org,event,section=event_match.groups()
+                with LocalStore(StoreConfig(self.server.store_root,"LFC-Website","test")) as store:
+                    page=event_page(store,Scope(org,event),section or "event-home")
+                if page is not None:return self.respond(200,page,"text/html; charset=utf-8")
+                return self._json(404,{"code":"NOT_FOUND"})
+            except Exception:return self._json(503,{"code":"UNAVAILABLE"})
         match=re.fullmatch(r"/events/([a-f0-9-]{36})/([a-f0-9-]{36})/pages/([a-z0-9-]{1,80})",self.path)
         if match and self.server.store_root is not None:
             try:
