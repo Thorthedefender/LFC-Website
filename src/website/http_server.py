@@ -20,6 +20,7 @@ from email.parser import BytesParser
 from email.policy import default as mime_policy
 from html import escape as html_escape
 from .integration.console_workflow import invoke_form
+from .integration.desk_workspace import COMMANDS as DESK_COMMANDS,invoke as invoke_desk,DeskUnavailable
 from .integration.console import ConsoleDenied
 from .integration.staff import PublicStaffClient
 from .integration.staff_sessions import StaffSessions
@@ -309,11 +310,16 @@ class Handler(BaseHTTPRequestHandler):
             console=self.server.staff_sessions.console
             context=console.session(session.token,session.scope)
             if section not in SECTIONS or not _allowed(section,set(context["scope_hints"])):return self._json(403,{"code":"DENIED"})
-            result=invoke_form(console,session,section,{k:v[0] for k,v in values.items()})
+            fields={k:v[0] for k,v in values.items()}
+            if section=="desk" and fields.get("command") in DESK_COMMANDS:
+                outcome=invoke_desk(console,session,context,fields,self.server.staff_sessions.clock)
+                return self.respond(200,console_page(session,context,section,desk_result=outcome),"text/html; charset=utf-8")
+            result=invoke_form(console,session,section,fields)
             return self.respond(200,console_page(session,context,section,result),"text/html; charset=utf-8")
         except ConsoleDenied:return self._json(403,{"code":"DENIED"})
         except ValueError:return self._json(400,{"code":"INVALID_FORM"})
-        except Exception:return self.respond(503,layout("/staff","Operation unavailable","<p>Check the current owning provider state before retrying.</p>",realm="staff"),"text/html; charset=utf-8")
+        except DeskUnavailable:return self.respond(503,layout("/staff","Exact desk result unavailable","<p>No success inferred. Return to the <a href=\"/staff/console/desk\">registration desk</a> to retry the exact saved replacement.</p>",realm="staff"),"text/html; charset=utf-8")
+        except Exception:return self.respond(503,layout("/staff","Operation unavailable","<p>Check the current owning provider state before retrying. For registration replacement, return to the <a href=\"/staff/console/desk\">desk</a> and resume exact operation IDs.</p>",realm="staff"),"text/html; charset=utf-8")
 
     def editor_post(self):
         if (not self.server.secure or self.server.staff_sessions is None or self.server.editorial_browser is None

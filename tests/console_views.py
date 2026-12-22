@@ -4,7 +4,7 @@ from hashlib import sha256
 from zipfile import ZipFile
 from html.parser import HTMLParser
 from urllib.parse import urlencode
-import json,sys,tempfile,subprocess,ssl,urllib.request,urllib.error,unittest,os
+import json,sys,tempfile,subprocess,ssl,urllib.request,urllib.error,unittest,os,re
 from threading import Thread
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
@@ -187,6 +187,40 @@ def run(candidate,staff_package,reg_package):
                                                             self.assertEqual(request("/staff/console/desk",cookie,form)[0],200)
                                                             status,html=request("/staff/console/desk",cookie,{"csrf":csrf,"command":"desk-lookup","attendee_id":attendee})
                                                             self.assertIn(b"Synthetic browser correction",html)
+                                                            # Typed desk: owner-confirmed original badge admission, one reviewed replacement.
+                                                            admit={"csrf":csrf,"command":"desk-checkin","scan_id":new_id(),"credential":badge["credential"]}
+                                                            status,html=request("/staff/console/desk",cookie,admit);self.assertEqual(status,200);self.assertIn(b"confirmed",html)
+                                                            lookup={"csrf":csrf,"command":"desk-lookup","attendee_id":attendee}
+                                                            self.assertEqual(request("/staff/console/desk",cookie,lookup)[0],200)
+                                                            self.assertEqual(request("/staff/console/desk",cookie,{"csrf":csrf,"command":"desk-reissue","badge_id":badge["badge_id"],"request_id":new_id()})[0],400)
+                                                            bad_review={"csrf":csrf,"command":"desk-reissue-review","badge_id":new_id()}
+                                                            self.assertEqual(request("/staff/console/desk",cookie,bad_review)[0],400)
+                                                            review={"csrf":csrf,"command":"desk-reissue-review","badge_id":badge["badge_id"]}
+                                                            status,html=request("/staff/console/desk",cookie,review);self.assertEqual(status,200)
+                                                            self.assertIn(b"Review the exact selected badge",html)
+                                                            request_id=re.search(rb'name="request_id" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            operation_id=re.search(rb'name="operation_id" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            self.assertNotIn(operation_id.encode(),request("/staff/console/desk",bad_cookie)[1])
+                                                            original=console.call;lost=[False]
+                                                            def lose_once(staff,scope,command,body,reg=None):
+                                                                result=original(staff,scope,command,body,reg)
+                                                                if command=="desk" and body["action"]=="reissue" and not lost[0]:
+                                                                    lost[0]=True;raise RuntimeError("test lost acknowledgement")
+                                                                return result
+                                                            console.call=lose_once
+                                                            confirm={"csrf":csrf,"command":"desk-reissue-confirm","request_id":request_id,"operation_id":operation_id}
+                                                            try:self.assertEqual(request("/staff/console/desk",cookie,confirm)[0],503)
+                                                            finally:console.call=original
+                                                            self.assertTrue(lost[0])
+                                                            fresh_cookie=sessions.cookie(sessions.open(staff_tokens[0],webscope,reg_tokens[0])).split(";",1)[0]
+                                                            status,html=request("/staff/console/desk",fresh_cookie);self.assertEqual(status,200);self.assertIn(operation_id.encode(),html);self.assertIn(b"Retry exact replacement",html)
+                                                            confirm["csrf"]=CSRF(html).token
+                                                            self.assertEqual(request("/staff/console/desk",fresh_cookie,{**confirm,"operation_id":new_id()})[0],400)
+                                                            status,html=request("/staff/console/desk",fresh_cookie,confirm);self.assertEqual(status,200)
+                                                            self.assertIn(b"Replacement revision 2",html);self.assertIn(b"Signed test admission QR",html);self.assertNotIn(b"LFCB1.",html)
+                                                            status,html=request("/staff/console/desk",fresh_cookie,confirm);self.assertEqual(status,200);self.assertIn(b"already confirmed",html)
+                                                            status,html=request("/staff/console/desk",cookie,lookup);self.assertEqual(status,200);self.assertIn(b"revision 2",html);self.assertIn(b"admitted",html)
+                                                            admit["scan_id"]=new_id();status,html=request("/staff/console/desk",cookie,admit);self.assertEqual(status,200);self.assertIn(b"revoked-or-unknown",html)
                                                             status,html=request("/staff/console/finance");self.assertEqual(status,200);self.assertIn(b"Net Minor",html)
                                                             self.assertEqual(request("/staff/console/finance",bad_cookie)[0],403)
                                                             self.assertEqual(request("/staff/console/personnel")[0],200)
