@@ -1,5 +1,6 @@
 """Deterministic independent Website zipapp without bundling upstream or interpreter."""
 from argparse import ArgumentParser
+import json
 from hashlib import sha256
 from pathlib import Path
 from runpy import run_path
@@ -18,6 +19,9 @@ def entry(archive, name, data):
 
 
 def build(output):
+    qr=ROOT/"src/website/third_party"
+    pin=json.loads((qr/"qr-pin.json").read_text())
+    if sha256((qr/"qrcodegen.py").read_bytes()).hexdigest()!=pin["qrcodegen.py_sha256"]:raise ValueError("QR encoder pin mismatch")
     output.mkdir(parents=True, exist_ok=True)
     target = output / f"lfc-website-{VERSION}.pyz"
     with ZipFile(target, "x") as archive:

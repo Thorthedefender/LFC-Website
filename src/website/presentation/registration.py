@@ -2,6 +2,7 @@
 from html import escape
 from lfc_foundation.values import new_id
 from .pages import layout
+from .badge_qr import badge_qr
 
 
 def money(minor):
@@ -92,4 +93,4 @@ def receipt_page(value,lines=None,session=None):
 def badge_page(value):
     credential=value.get("credential")
     if type(credential) is not str or not 1<=len(credential)<=2048:raise ValueError("INVALID_BADGE")
-    return layout("/attendee","Test badge credential",'<p>Signed test badge from Registration-System. QR artwork and scanner acceptance remain pending.</p><p><code>'+escape(credential)+'</code></p><p><a href="/attendee">Return to account</a></p>',realm="attendee")
+    return layout("/attendee","Test badge credential",'<p>Signed test badge from Registration-System. Physical scanner acceptance remains pending.</p>'+badge_qr(credential)+'<p><code>'+escape(credential)+'</code></p><p><a href="/attendee">Return to account</a></p>',realm="attendee")

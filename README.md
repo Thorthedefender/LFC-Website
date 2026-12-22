@@ -1,6 +1,6 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.14 (Transaction 011.02 unified developer stack and actual browser verification). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.15 (Transaction 011.02 unified developer stack and actual browser verification). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
@@ -8,8 +8,8 @@ Requirements: Python 3.12, isolated Foundation runtime dependencies as required,
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.14.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.14.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.15.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.15.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -34,3 +34,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 
 - [011.02 actual integrated browser verification](docs/transactions/011.02-INTEGRATED_BROWSER.md) and [developer/production acceptance runbook](docs/DEVELOPMENT_AND_RELEASE_RUNBOOK.md).
 - Full disposable test stack: `python scripts/demo.py --candidate ... --staff ... --reg ... --serve`. Inputs are exact reviewed development artifacts. This launches public pages, synthetic attendee checkout and staff console together on verified loopback TLS; one-time test sign-in codes appear only in the terminal. No production configuration or live funds.
+
+- [011.03 native fixture and actual browser QR](docs/transactions/011.03-NATIVE_FIXTURE_QR.md): current Staff dev.18 with separate native offline gateway, explicit disposable Windows fixture config/proof paths and rendered Reg-signed QR independently decoded from actual headless browser. No live account or production release.

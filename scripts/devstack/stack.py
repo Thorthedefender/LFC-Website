@@ -17,10 +17,14 @@ from staff_system.program import PublicProgramProvider,PublicProgramServer
 from staff_system.console import ConsoleProvider,ConsoleServer
 from staff_system.logistics.provider import LogisticsProvider
 from staff_system.logistics.server import LogisticsServer
+from staff_system.offline import RegOfflineClient
+from staff_system.offline.gateway import OfflineGateway
+from staff_system.offline.gateway_server import OfflineGatewayServer
 from reg_system.integration import StaffEventClient
 from reg_system.payments import SyntheticRail
 from reg_system.badges.credential import BadgeCredential
 from reg_system.desk import DeskProvider,DeskServer
+from reg_system.offline.transport import OfflineProvider,OfflineServer
 from reg_system.webapi import RegistrationProvider,RegistrationServer
 from reg_system.portal import PortalProvider,PortalServer
 from website.editorial import migrate
@@ -56,6 +60,9 @@ def stack(assets):
         signing=Ed25519PrivateKey.generate();rail=SyntheticRail(root/"rail",SecretValue(signing.private_bytes_raw()),profile="test")
         badge=Ed25519PrivateKey.generate();credential=BadgeCredential(SecretValue(badge.private_bytes_raw()),badge.public_key().public_bytes_raw(),profile="test")
         desk=serve(DeskServer(DeskProvider(f.reg_root,f.rt,f.ri,f,f.grants,staff_client,credential,rail,signing.public_key().public_bytes_raw(),profile="test",clock=f.clock),tls,profile="test"))
+        offline_key=Ed25519PrivateKey.generate()
+        reg_offline=serve(OfflineServer(OfflineProvider(f.reg_root,f.rt,f.ri,f,f.grants,staff_client,credential,SecretValue(offline_key.private_bytes_raw()),profile="test",clock=f.clock),tls,profile="test"))
+        staff_offline=serve(OfflineGatewayServer(OfflineGateway(f.staff_root,f.st,f.si,f.rt,f.ri,RegOfflineClient(url(reg_offline),client_tls,profile="test"),offline_key.public_key().public_bytes_raw(),profile="test",clock=f.clock),tls,profile="test"))
         gateway=serve(ConsoleServer(ConsoleProvider(f.staff_root,f.st,f.si,profile="test",clock=f.clock,reg_trust=f.rt,reg_introspector=f.ri,
             reg_client=RegDeskClient(url(desk),client_tls,profile="test",api_version="1.2.0"),incident_keys={(f.org,f.event):SecretValue(os.urandom(32))}),tls,profile="test"))
         operations=serve(LogisticsServer(LogisticsProvider(f.staff_root,f.st,f.si,profile="test",clock=f.clock),tls,profile="test"))
@@ -79,4 +86,14 @@ def stack(assets):
             "staff":lambda:("/staff",staff.cookie(staff.open(f.staff_tokens[0],f.web_scope,f.reg_tokens[0]))),
             **{role:(lambda r=role:("/staff/editorial",staff.cookie(staff.open(f.roles[r][0],f.web_scope,website_token=f.roles[r][1])))) for role in f.roles}})
         serve(web)
-        yield {"url":url(web),"ca":cert,"codes":web.fixture_login.codes,"org":f.org,"event":f.event,"staff_public":url(public),"staff_console":url(gateway),"staff_logistics":url(operations)}
+        # Developer-only handoff files, confined to the private disposable fixture root.
+        from json import dumps
+        win_cfg=root/"windows-fixture.json"
+        win_cfg.write_text(dumps({"profile":"synthetic-test","console_origin":url(gateway),"logistics_origin":url(operations),"offline_origin":url(staff_offline),"org_id":f.org,"event_id":f.event,"fixture_epoch":f.now},indent=2))
+        proofs={}
+        for role,secret in (("staff",f.staff_tokens[0]),("reg",f.reg_tokens[0])):
+            path=root/(role+"-synthetic-proof.txt")
+            fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+            with os.fdopen(fd,"wb") as file:file.write(secret.reveal_bytes())
+            proofs[role]=path
+        yield {"windows_config":win_cfg,"windows_proofs":proofs,"url":url(web),"ca":cert,"codes":web.fixture_login.codes,"org":f.org,"event":f.event,"staff_public":url(public),"staff_console":url(gateway),"staff_logistics":url(operations)}
