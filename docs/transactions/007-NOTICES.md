@@ -1,0 +1,7 @@
+# Website 007 — Approved news, announcements and emergency notices
+
+One public Website news route for the explicitly configured currently published Staff event. Website editorial revisions with `news-*`, `notice-*` and `emergency-*` slugs are listed only after actual authorized independent publication. Emergency notice category is placed first and visually distinct; no fabricated emergency event or external dispatch. Draft and unpublished revisions are invisible to listing and their links. Staff internal announcements and restricted incident records remain separate and never enter the public notice query. All titles/links are escaped, bounded to 100, with explicit truncation; upstream event unavailable yields fail-closed no stale notice projection.
+
+Optional updates preferences link to actual Reg-owned attendee consent forms from Website 006.02; no duplicate subscriber list, mail, push or notification provider. Real emergency procedure, subscription delivery and approved event content require owner operational policy. Existing protected editorial publish/unpublish HTTPS API remains source of authority; actual browser editor is a remaining staff presentation task.
+
+`python tests/editorial.py /path/to/candidate /path/to/pinned-staff-dev.12.pyz` extends actual Staff grant and Website publishing integration with draft denial, each category, approved emergency placement, consent link and withdrawal. Prior full Website regressions required. No production notices, real user consent, external messages or Actions. No schema migration.
