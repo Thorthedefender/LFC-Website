@@ -46,12 +46,19 @@ class RegistrationClient:
         if type(value) is not dict:raise ValueError("INVALID_REG_RESPONSE")
         return value
 
-    def receipt(self,token,session,order):
-        parse_id(order);scope=self.scope
-        op=self.portal_contract.operation("orderView")
-        body={"session":session.reveal_text(),"client":"website-attendee"}
+    def portal_call(self,token,session,category,resource,action,fields=None):
+        parse_id(resource);scope=self.scope
+        operations={("orders","view"):"orderView",("orders","cancel"):"cancelOrder",
+                    ("profiles","view"):"profileView",("profiles","change"):"changeProfile",
+                    ("profiles","consent"):"changeConsent",("profiles","privacy"):"privacyRequest"}
+        if (category,action) not in operations:raise ValueError("INVALID_PORTAL_OPERATION")
+        op=self.portal_contract.operation(operations[(category,action)])
+        body={"session":session.reveal_text(),"client":"website-attendee",**(fields or {})}
         validate_payload(op.request[1],body)
-        value=self.portal.request("POST",f"/attendee/v1/orgs/{scope.org_id}/events/{scope.event_id}/orders/{order}/view",
+        value=self.portal.request("POST",f"/attendee/v1/orgs/{scope.org_id}/events/{scope.event_id}/{category}/{resource}/{action}",
             authorization="Bearer "+token.reveal_text(),payload=body,timeout=3).value
         validate_payload(op.responses["200"],value)
         return value
+
+    def receipt(self,token,session,order):
+        return self.portal_call(token,session,"orders",order,"view")

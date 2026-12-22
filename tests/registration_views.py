@@ -192,8 +192,21 @@ def run(candidate,staff_package,reg_package):
                                     hs=session.hold_ids[0]
                                     status,html=request("/attendee/badge",cookie,{"csrf":csrf,"hold_id":hs})
                                     self.assertEqual(status,200);self.assertIn(b"Signed test badge",html)
+                                    # Returning account receives own profile and existing order line without retaining local data.
+                                    self.assertEqual(request("/attendee/profile-change",cookie,{"csrf":csrf,"attendee_id":session.profile_id,"display_name":"Fixture updated","expected_revision":"0"})[0],200)
+                                    self.assertIn(b"Fixture updated",request("/attendee",cookie)[1])
+                                    self.assertEqual(request("/attendee/consent",cookie,{"csrf":csrf,"attendee_id":session.profile_id,"purpose":"optional-updates","state":"granted","policy_version":"fixture-v1","expected_revision":"0"})[0],200)
+                                    self.assertIn(b"Optional updates: granted",request("/attendee",cookie)[1])
+                                    self.assertEqual(request("/attendee/privacy",cookie,{"csrf":csrf,"attendee_id":session.profile_id,"request_id":new_id(),"kind":"delete-review"})[0],200)
+                                    self.assertIn(b"Request signed badge 1",request(receipt,cookie)[1])
+                                    self.assertEqual(request("/attendee/order-badge",cookie,{"csrf":csrf,"order_id":session.order_id,"hold_id":hs,"slot":"1"})[0],200)
                                     self.assertEqual(request("/attendee/logout",cookie,{"csrf":csrf})[0],200)
                                     self.assertEqual(request("/attendee",cookie)[0],403)
+                                    returning=sessions.open(one);return_cookie=sessions.cookie(returning).split(";",1)[0]
+                                    status,html=request("/attendee",return_cookie);self.assertEqual(status,200)
+                                    self.assertIn(b"Fixture updated",html);self.assertIn(b"Optional updates: granted",html)
+                                    self.assertEqual(request(receipt,return_cookie)[0],200)
+
                                     self.assertEqual(self.reg.connection.execute("SELECT count(*) FROM payment_intents").fetchone()[0],1)
                                 finally:site.shutdown();thread.join(3)
                         finally:runtime.stop()
