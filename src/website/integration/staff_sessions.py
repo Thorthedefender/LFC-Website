@@ -19,6 +19,7 @@ class StaffSession:
     expires:int
     csrf:str=field(repr=False)
     reg_token:SecretValue|None=field(default=None,repr=False)
+    website_token:SecretValue|None=field(default=None,repr=False)
 
 
 class StaffSessions:
@@ -28,19 +29,19 @@ class StaffSessions:
         self.client,self.clock,self.console=client,clock,console
         self._entries={};self._lock=RLock()
 
-    def open(self,token,scope,reg_token=None):
+    def open(self,token,scope,reg_token=None,website_token=None):
         """Trusted fixture bootstrap only; owning Staff must first authorize dashboard."""
         now=int(self.clock())
         if self.console is None:
             self.client.dashboard(token,scope);expires=now+300
         else:
             context=self.console.session(token,scope);expires=min(now+300,context["expires_at_epoch"])
-        if expires<=now or (reg_token is not None and type(reg_token) is not SecretValue):raise ValueError("INVALID_SESSION")
+        if expires<=now or (reg_token is not None and type(reg_token) is not SecretValue) or (website_token is not None and type(website_token) is not SecretValue):raise ValueError("INVALID_SESSION")
         secret=secrets.token_urlsafe(32)
         with self._lock:
             self._entries={k:v for k,v in self._entries.items() if v.expires>now}
             if len(self._entries)>=100:raise ValueError("SESSION_LIMIT")
-            self._entries[sha256(secret.encode()).hexdigest()]=StaffSession(scope,token,expires,secrets.token_urlsafe(32),reg_token)
+            self._entries[sha256(secret.encode()).hexdigest()]=StaffSession(scope,token,expires,secrets.token_urlsafe(32),reg_token,website_token)
         return secret
 
     @staticmethod

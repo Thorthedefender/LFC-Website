@@ -1,0 +1,12 @@
+{
+  "version":"1.0.0",
+  "provider":"LFC-Website",
+  "profile":"test",
+  "method":"GET",
+  "path":"/public/v1/orgs/{org_id}/events/{event_id}/content",
+  "response_fields":["org_id","event_id","as_of","pages","media","truncated"],
+  "page_fields":["slug","title","body"],
+  "media_fields":["asset_id","title","alt_text","attribution","path"],
+  "publication":"current authoritative Staff published event plus Website independently published editorial revisions and normalized media only",
+  "privacy":"no authentication or private content accepted; no-store; bounded public projection"
+}

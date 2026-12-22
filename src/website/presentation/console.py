@@ -13,6 +13,7 @@ SECTIONS={
     "safety":("staff.incident.read",("incident-queue",)),
     "finance":("reg.finance.read",("finance",)),
     "desk":("reg.attendee.lookup",()),
+    "privacy":("reg.registration.manage",("privacy-queue",)),
 }
 # Form specifications: owning console operation, then fields and explicit textual purpose.
 FORMS={
@@ -40,6 +41,7 @@ FORMS={
            ("incident-read","staff.incident.read",("incident",),"Read restricted report"),
            ("incident-transition","staff.incident.manage",("incident","revision","target"),"Change incident state")],
  "finance":[],
+ "privacy":[("desk-privacy-review","reg.registration.manage",("request_id","decision"),"Record non-destructive privacy review")],
  "desk":[("desk-lookup","reg.attendee.lookup",("attendee_id",),"Lookup attendee"),
          ("desk-adjust","reg.registration.manage",("attendee_id","display_name","expected_revision"),"Adjust registration display name"),
          ("desk-checkin","reg.badge.checkin",("scan_id","credential"),"Check in signed test badge"),
@@ -85,5 +87,6 @@ def console_page(session,context,section=None,result=None):
                 if name in BOOL:content+='<select id="'+ident+'" name="'+name+'"><option value="true">Approve</option><option value="false">Reject</option></select>'
                 else:content+='<input required id="'+ident+'" name="'+name+'" maxlength="4096"'+(' type="number" min="0"' if name in NUMERIC else '')+'>'
             content+='<button type="submit" class="button">'+escape(label)+'</button></form>'
+    if hints & {"website.content.edit","website.content.publish"}:content+='<p><a href="/staff/editorial">Editorial and media</a></p>'
     content+='<p><a href="/staff/operations">Operational dashboard</a></p><form method="post" action="/staff/logout">'+hidden("csrf",session.csrf)+'<button class="button" type="submit">Sign out</button></form>'
     return layout("/staff","Staff console" if section is None else section.title(),content,realm="staff",status="Test-only scoped backend controls")

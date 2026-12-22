@@ -25,7 +25,7 @@ def run(candidate,staff_package,reg_package):
     with ZipFile(staff_package) as archive:
         raw=archive.read("staff_system/console/console-v1.json")
         assert sha256(raw).hexdigest()==pin["contract_sha256"] and raw==(ROOT/"src/website/integration/staff-console-v1.json").read_bytes()
-        reg_pin=json.loads(archive.read("staff_system/integration/reg-finance-pin.json"))
+        reg_pin=json.loads(archive.read("staff_system/integration/reg-privacy-pin.json"))
         assert sha256(reg_package.read_bytes()).hexdigest()==reg_pin["artifact_sha256"]
     with verified_foundation(candidate) as (_,assets):
         sys.path.insert(0,str(staff_package));sys.path.insert(0,str(reg_package))
@@ -53,6 +53,7 @@ def run(candidate,staff_package,reg_package):
         from reg_system.badges import Badges
         from reg_system.badges.credential import BadgeCredential
         from reg_system.desk import DeskProvider,DeskServer
+        from reg_system.portal.domain import Portal
         from website.integration.console import ConsoleClient
         from website.integration.staff import StaffOperationsClient
         from website.integration.staff_sessions import StaffSessions
@@ -128,12 +129,15 @@ def run(candidate,staff_package,reg_package):
                                     checkout=Checkout(rs,buyer,Settlement(rs,sign.public_key().public_bytes_raw(),profile="test"),rail,staff_client,clock=lambda:now)
                                     self.assertEqual(checkout.pay(session.secret,token,session.client,regscope,order,payment)["state"],"captured")
                                     badge=Badges(rs,buyer,None,staff_client,credential,clock=lambda:now).issue(session.secret,token,session.client,regscope,order,hold,1)
+                                    privacy_request=new_id()
+                                    self.assertEqual(Portal(buyer,clock=lambda:now).privacy(session.secret,token,session.client,regscope,attendee,privacy_request,"delete-review")["status"],"pending")
+
 
                                 provider=DeskProvider(reg_root,reg_trust,reg_issuer,Directory(),grants,staff_client,credential,rail,sign.public_key().public_bytes_raw(),profile="test",clock=lambda:now)
                                 with DeskServer(provider,TlsServerPolicy(cert,key),profile="test") as desk_server:
                                     thread=Thread(target=desk_server.serve_forever,daemon=True);thread.start()
                                     try:
-                                        rd=RegDeskClient(f"https://127.0.0.1:{desk_server.server_port}",tls,profile="test",api_version="1.1.0")
+                                        rd=RegDeskClient(f"https://127.0.0.1:{desk_server.server_port}",tls,profile="test",api_version="1.2.0")
                                         gateway=ConsoleProvider(staff_root,staff_trust,staff_issuer,profile="test",clock=lambda:now,reg_trust=reg_trust,reg_introspector=reg_issuer,reg_client=rd,
                                             incident_keys={(org,e1):SecretValue(os.urandom(32))})
                                         ops=LogisticsProvider(staff_root,staff_trust,staff_issuer,profile="test",clock=lambda:now)
@@ -186,6 +190,10 @@ def run(candidate,staff_package,reg_package):
                                                             status,html=request("/staff/console/finance");self.assertEqual(status,200);self.assertIn(b"Net Minor",html)
                                                             self.assertEqual(request("/staff/console/finance",bad_cookie)[0],403)
                                                             self.assertEqual(request("/staff/console/personnel")[0],200)
+                                                            status,html=request("/staff/console/privacy");self.assertEqual(status,200);self.assertIn(b"delete-review",html)
+                                                            review={"csrf":csrf,"command":"desk-privacy-review","request_id":privacy_request,"decision":"refer-to-owner"}
+                                                            status,html=request("/staff/console/privacy",cookie,review);self.assertEqual(status,200);self.assertIn(b"reviewed",html)
+
                                                             self.assertEqual(request("/staff/console/safety",low_cookie)[0],200) # report-only control, no queue data
                                                             status,apply_page=request("/staff/console/applications",low_cookie);self.assertEqual(status,200)
                                                             vol_csrf=CSRF(apply_page).token

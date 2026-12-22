@@ -12,6 +12,12 @@ from .presentation.notices import news_page
 from .presentation.applications import vendor_page,panel_page
 from .presentation.discovery import records,search_page,sitemap,STATIC
 from .media.service import public_media,public_gallery
+from .integration.public_content import content as public_content
+from .integration.editorial_browser import EditorialBrowser
+from .presentation.editorial import editorial_browser_page
+from .editorial.authority import EditorialDenied
+from email.parser import BytesParser
+from email.policy import default as mime_policy
 from html import escape as html_escape
 from .integration.console_workflow import invoke_form
 from .integration.console import ConsoleDenied
@@ -34,7 +40,7 @@ def layout_unavailable_registration():
 
 
 class LocalServer(HTTPServer):
-    def __init__(self,port,runtime,tls=None,assets=None,store_root=None,*,staff_public=None,staff_sessions=None,registration=None,attendee_sessions=None):
+    def __init__(self,port,runtime,tls=None,assets=None,store_root=None,*,staff_public=None,staff_sessions=None,registration=None,attendee_sessions=None,editorial_browser=None):
         self.runtime=runtime
         self.store_root=store_root
         if staff_public is not None and type(staff_public) is not PublicStaffClient:raise ValueError("STAFF_PUBLIC_REQUIRED")
@@ -45,6 +51,8 @@ class LocalServer(HTTPServer):
         if attendee_sessions is not None and (type(attendee_sessions) is not AttendeeSessions or tls is None or attendee_sessions.client is not registration):
             raise ValueError("TLS_ATTENDEE_SESSION_REQUIRED")
         self.registration,self.attendee_sessions=registration,attendee_sessions
+        if editorial_browser is not None and (type(editorial_browser) is not EditorialBrowser or tls is None):raise ValueError("EDITORIAL_TLS_REQUIRED")
+        self.editorial_browser=editorial_browser
         self.assets = {"/assets/theme.css": (files("website.presentation").joinpath("theme.css").read_bytes(),"text/css; charset=utf-8"),
                        "/assets/navigation.mjs": (files("website.presentation").joinpath("navigation.mjs").read_bytes(),"text/javascript; charset=utf-8")}
         for name,body in (assets or {}).items():
@@ -92,7 +100,7 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection=True
 
     def _json(self,code,data):
-        self.respond(code,json.dumps(data,separators=(",",":"),sort_keys=True).encode(),"application/json")
+        self.respond(code,json.dumps(data,separators=(",",":"),sort_keys=True,ensure_ascii=False).encode(),"application/json")
 
     def do_GET(self):
         if self.headers.get("Authorization") is not None:
@@ -114,13 +122,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,page,"text/html; charset=utf-8")
             except Exception:return self.respond(503,restricted_page(self.path),"text/html; charset=utf-8")
         if cookie is not None:
-            if (not self.server.secure or self.server.staff_sessions is None or (self.path not in ("/staff","/staff/operations","/staff/console") and not self.path.startswith("/staff/console/"))
+            if (not self.server.secure or self.server.staff_sessions is None or (self.path not in ("/staff","/staff/operations","/staff/console","/staff/editorial") and not self.path.startswith("/staff/console/"))
                 or len(self.headers.get_all("Cookie",[]))!=1):
                 return self._json(400,{"code":"CREDENTIALS_NOT_ACCEPTED"})
             session=self.server.staff_sessions.get(cookie)
             if session is None:return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
             try:
                 console=self.server.staff_sessions.console
+                if self.path=="/staff/editorial":
+                    if self.server.editorial_browser is None or console is None or session.website_token is None:return self._json(403,{"code":"DENIED"})
+                    context=console.session(session.token,session.scope)
+                    if not set(context["scope_hints"])&{"website.content.edit","website.content.publish"}:return self._json(403,{"code":"DENIED"})
+                    return self.respond(200,editorial_browser_page(session,context),"text/html; charset=utf-8")
                 if console is not None and (self.path in ("/staff","/staff/console") or self.path.startswith("/staff/console/")):
                     section=self.path.removeprefix("/staff/console/") if self.path.startswith("/staff/console/") else None
                     context=console.session(session.token,session.scope)
@@ -132,7 +145,10 @@ class Handler(BaseHTTPRequestHandler):
                         if commands and permission in context["scope_hints"]:
                             command=commands[0]
                             body={"limit":50} if command=="incident-queue" else {}
-                            result=console.call(session.token,session.scope,command,body,session.reg_token)
+                            if command=="privacy-queue":
+                                from lfc_foundation.values import new_id
+                                result=console.call(session.token,session.scope,"desk",{"action":"privacy-queue","resource":session.scope.event_id,"body":{},"operation_id":new_id()},session.reg_token)
+                            else:result=console.call(session.token,session.scope,command,body,session.reg_token)
                     return self.respond(200,console_page(session,context,section,result),"text/html; charset=utf-8")
                 result=self.server.staff_sessions.client.dashboard(session.token,session.scope)
                 return self.respond(200,staff_dashboard(result),"text/html; charset=utf-8")
@@ -198,6 +214,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond(200,news_page(store,scope),"text/html; charset=utf-8")
             except Exception:return self.respond(503,layout("/news","News and announcements","<p>Published notices are unavailable.</p>",status="Notices unavailable"),"text/html; charset=utf-8")
         if self.path=="/about":return self.respond(200,organization_page(),"text/html; charset=utf-8")
+        content_match=re.fullmatch(r"/public/v1/orgs/([a-f0-9-]{36})/events/([a-f0-9-]{36})/content",self.path)
+        if content_match:
+            if self.server.store_root is None or self.server.staff_public is None:return self._json(404,{"code":"NOT_FOUND"})
+            try:
+                scope=Scope(*content_match.groups())
+                if scope not in self.server.staff_public.scopes:return self._json(404,{"code":"NOT_FOUND"})
+                self.server.staff_public.projection(scope)
+                with LocalStore(StoreConfig(self.server.store_root,"LFC-Website","test")) as store:
+                    return self._json(200,public_content(store,scope))
+            except Exception:return self._json(503,{"code":"UNAVAILABLE"})
         gallery_match=re.fullmatch(r"/events/([a-f0-9-]{36})/([a-f0-9-]{36})/media",self.path)
         if gallery_match:
             if self.server.store_root is None or self.server.staff_public is None:return self._json(404,{"code":"NOT_FOUND"})
@@ -288,7 +314,49 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:return self._json(400,{"code":"INVALID_FORM"})
         except Exception:return self.respond(503,layout("/staff","Operation unavailable","<p>Check the current owning provider state before retrying.</p>",realm="staff"),"text/html; charset=utf-8")
 
+    def editor_post(self):
+        if (not self.server.secure or self.server.staff_sessions is None or self.server.editorial_browser is None
+            or self.headers.get("Authorization") is not None or len(self.headers.get_all("Cookie",[]))!=1
+            or self.headers.get("Origin")!=f"https://127.0.0.1:{self.server.server_port}"):
+            return self._json(403,{"code":"DENIED"})
+        session=self.server.staff_sessions.get(self.headers.get("Cookie"))
+        if session is None or session.website_token is None or self.server.staff_sessions.console is None:return self._json(403,{"code":"DENIED"})
+        try:
+            context=self.server.staff_sessions.console.session(session.token,session.scope)
+            if not set(context["scope_hints"])&{"website.content.edit","website.content.publish"}:return self._json(403,{"code":"DENIED"})
+            if len(self.headers.get_all("Content-Length",[]))!=1 or self.headers.get("Transfer-Encoding") is not None or len(self.headers.get_all("Content-Type",[]))!=1:raise ValueError
+            n=int(self.headers["Content-Length"]);ctype=self.headers["Content-Type"]
+            if self.path=="/staff/media-upload":
+                if not 0<n<=2*1024*1024+8192 or not re.fullmatch(r"multipart/form-data; boundary=[A-Za-z0-9_-]{1,70}",ctype):raise ValueError
+                raw=self.rfile.read(n)
+                if len(raw)!=n:raise ValueError
+                message=BytesParser(policy=mime_policy).parsebytes(("Content-Type: "+ctype+"\r\nMIME-Version: 1.0\r\n\r\n").encode()+raw)
+                if not message.is_multipart() or message.defects:raise ValueError
+                parts={}
+                for part in message.iter_parts():
+                    if part.is_multipart() or part.defects or part.get_content_disposition()!="form-data" or part.get("Content-Transfer-Encoding") not in (None,"binary","8bit"):raise ValueError
+                    name=part.get_param("name",header="content-disposition")
+                    if name not in ("csrf","asset","file") or name in parts:raise ValueError
+                    parts[name]=part
+                if set(parts)!={"csrf","asset","file"}:raise ValueError
+                csrf=parts["csrf"].get_payload(decode=True).decode("utf-8")
+                asset=parts["asset"].get_payload(decode=True).decode("utf-8")
+                result=self.server.editorial_browser.upload(session,asset,csrf,parts["file"].get_payload(decode=True),parts["file"].get_content_type())
+            else:
+                if not 0<n<=65536 or ctype!="application/x-www-form-urlencoded":raise ValueError
+                raw=self.rfile.read(n)
+                if len(raw)!=n:raise ValueError
+                values=parse_qs(raw.decode("utf-8"),keep_blank_values=True,strict_parsing=True,max_num_fields=12)
+                if any(len(v)!=1 for v in values.values()):raise ValueError
+                fields={k:v[0] for k,v in values.items()};command=fields.pop("command",None)
+                result=self.server.editorial_browser.invoke(session,command,fields)
+            return self.respond(200,editorial_browser_page(session,context,result),"text/html; charset=utf-8")
+        except (EditorialDenied,ConsoleDenied):return self._json(403,{"code":"DENIED"})
+        except (ValueError,TypeError,UnicodeError):return self._json(400,{"code":"INVALID_FORM"})
+        except Exception:return self._json(503,{"code":"UNAVAILABLE"})
+
     def do_POST(self):
+        if self.path in ("/staff/editorial","/staff/media-upload"):return self.editor_post()
         if self.path=="/staff/logout":
             if (not self.server.secure or self.server.staff_sessions is None or len(self.headers.get_all("Cookie",[]))!=1
                 or self.headers.get("Authorization") is not None or self.headers.get("Origin")!=f"https://127.0.0.1:{self.server.server_port}"):

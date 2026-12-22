@@ -146,7 +146,12 @@ def run(candidate,staff_package):
                                             with LocalStore(StoreConfig(target,"LFC-Website","test")) as restored:
                                                 self.assertTrue(verify_schema(restored))
                                                 self.assertEqual(restored.connection.execute("SELECT pixels FROM media_assets WHERE id=?",(asset,)).fetchone()[0],data)
+                                            content_url=f"https://127.0.0.1:{web_server.server_port}/public/v1/orgs/{scope.org_id}/events/{scope.edition_id}/content"
+                                            with urllib.request.urlopen(content_url,context=ctx,timeout=3) as response:
+                                                projection=json.load(response)
+                                            self.assertEqual(projection["media"][0]["asset_id"],asset);self.assertNotIn("rights_holder",projection["media"][0])
                                             self.assertEqual(call("unpublish",publisher,{"expected":2}),(200,{"state":"unpublished"}))
+                                            with urllib.request.urlopen(content_url,context=ctx,timeout=3) as response:self.assertEqual(json.load(response)["media"],[])
                                             self.assertEqual(public()[0],404)
                                         finally:
                                             editor_server.shutdown();web_server.shutdown();t1.join(3);t2.join(3)
