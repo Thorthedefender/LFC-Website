@@ -10,6 +10,8 @@ from .presentation.operations import schedule_page, staff_dashboard
 from .presentation.console import console_page,SECTIONS,FORMS,_allowed
 from .presentation.notices import news_page
 from .presentation.applications import vendor_page,panel_page
+from .presentation.discovery import records,search_page,sitemap,STATIC
+from html import escape as html_escape
 from .integration.console_workflow import invoke_form
 from .integration.console import ConsoleDenied
 from .integration.staff import PublicStaffClient
@@ -64,6 +66,15 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
 
     def respond(self,code,payload,content_type,*,clear_attendee=False,clear_staff=False):
+        if code==200 and content_type.startswith("text/html") and self.headers.get("Cookie") is None and not self.path.startswith(("/staff","/attendee")):
+            try:
+                parsed=urlsplit(self.path)
+                path=parsed.path
+                if path in {p[0] for p in STATIC} or path=="/search" or re.fullmatch(r"/events/[a-f0-9-]{36}/[a-f0-9-]{36}(?:/(?:pages|info)/[a-z0-9-]{1,80})?",path):
+                    origin=f"{'https' if self.server.secure else 'http'}://127.0.0.1:{self.server.server_port}"
+                    canonical=('<link rel="canonical" href="'+html_escape(origin+path,quote=True)+'">').encode()
+                    payload=payload.replace(b"</head>",canonical+b"</head>",1)
+            except ValueError:pass
         self.send_response(code)
         self.send_header("Content-Type",content_type)
         self.send_header("Cache-Control","no-store")
@@ -150,6 +161,22 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.registration is None:return self.respond(503,layout_unavailable_registration(),"text/html; charset=utf-8")
             try:return self.respond(200,catalog_page(self.server.registration.catalog()),"text/html; charset=utf-8")
             except Exception:return self.respond(503,layout_unavailable_registration(),"text/html; charset=utf-8")
+        if self.path=="/robots.txt":
+            # Whole development preview remains noindex and disallowed until owner approves production.
+            return self.respond(200,b"User-agent: *\nDisallow: /\nDisallow: /staff/\nDisallow: /attendee/\n","text/plain; charset=utf-8")
+        if self.path=="/sitemap.xml" or parsed.path=="/search":
+            try:
+                if self.server.store_root is not None:
+                    with LocalStore(StoreConfig(self.server.store_root,"LFC-Website","test")) as store:entries,partial=records(store,self.server.staff_public)
+                else:entries,partial=records(None,self.server.staff_public)
+                if self.path=="/sitemap.xml":
+                    origin=f"{'https' if self.server.secure else 'http'}://127.0.0.1:{self.server.server_port}"
+                    return self.respond(200,sitemap(origin,entries),"application/xml; charset=utf-8")
+                query=parse_qs(parsed.query,keep_blank_values=True,strict_parsing=True,max_num_fields=1)
+                if set(query)-{"q"} or len(query.get("q",[""]))!=1 or len(parsed.query)>600:raise ValueError
+                return self.respond(200,search_page(query.get("q",[""])[0],entries,partial),"text/html; charset=utf-8")
+            except ValueError:return self._json(400,{"code":"INVALID_SEARCH"})
+            except Exception:return self._json(503,{"code":"UNAVAILABLE"})
         if self.path in ("/vendors","/panels"):
             try:
                 if self.server.staff_public is None:raise ValueError("Unavailable")

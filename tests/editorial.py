@@ -158,6 +158,19 @@ def run(candidate,staff_package):
                                             self.assertIn(b"optional updates preferences",news())
                                             self.assertEqual(call("unpublish",publisher,{"expected":1})[0],200)
                                             self.assertNotIn(b"Synthetic emergency fixture",news())
+                                            def discovery(path):
+                                                with urllib.request.urlopen(f"https://127.0.0.1:{web_server.server_port}"+path,context=ctx,timeout=3) as r:return r.headers,r.read()
+                                            headers,search=discovery("/search?q=Synthetic+news")
+                                            self.assertIn(b"Synthetic news fixture",search)
+                                            self.assertNotIn(b"UNPUBLISHED REVISION",search)
+                                            self.assertIn(b'rel="canonical"',search)
+                                            self.assertEqual(headers["X-Robots-Tag"],"noindex, nofollow")
+                                            _,xml=discovery("/sitemap.xml")
+                                            self.assertIn(b"news-fixture",xml)
+                                            self.assertNotIn(b"emergency-fixture",xml)
+                                            self.assertNotIn(b"/staff/",xml);self.assertNotIn(b"/attendee/",xml)
+                                            _,robots=discovery("/robots.txt");self.assertIn(b"Disallow: /",robots)
+
                                             page=old_page
                                             self.assertEqual(staff_auth.offboard(admins[0],scope,editor[2]),"offboarded")
                                             self.assertEqual(call("draft",editor,{**content,"expected":2})[0],403)
