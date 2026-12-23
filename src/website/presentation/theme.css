@@ -74,3 +74,8 @@ figcaption { margin-top: .5rem; overflow-wrap: anywhere; }
   form label { margin-top: .25rem; }
   form .button { margin-top: .25rem; }
 }
+
+.local-account-form { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 34rem; align-items: stretch; }
+.local-account-form .form-help { margin: -.25rem 0 .2rem; font-size: .9rem; color: var(--muted); }
+.local-account-form .password-toggle { justify-self: start; min-height: 2.75rem; font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--muted); border-radius: .4rem; padding: .4rem .75rem; }
+.local-account-form .password-toggle[hidden] { display: none; }
