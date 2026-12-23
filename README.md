@@ -1,6 +1,6 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.27 (Transaction 011.17 exact Foundation61 common runtime). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.28 (Transaction 011.18 editorial freshness readiness repair). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
@@ -8,8 +8,8 @@ Requirements: Python 3.12, isolated Foundation runtime dependencies as required,
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.27.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.27.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.28.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.28.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -64,3 +64,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 **011.16 — exact Foundation60/Staff29/Reg25 common runtime:** [Evidence](docs/transactions/011.16-FOUNDATION60_COMMON_RUNTIME.md). Browser console remains 1.1, no native HR or Master bench-check commands.
 
 **011.17 — exact Foundation61/Staff31/Reg26 common runtime:** the Website remains on its reviewed browser console 1.1. All prior native-only HR and the new primary department roster, preview and confirm commands are explicitly excluded; no new protected or public routes. [Evidence](docs/transactions/011.17-FOUNDATION61_COMMON_RUNTIME.md).
+
+**011.18 — editorial freshness readiness repair:** grant freshness is measured after the Staff HTTPS response and rechecked after independent Website proof validation, immediately before the authorization decision. Backward clock movement, future or stale projections and expired proofs/grants remain denied. Exact Foundation61/Staff31/Reg26 pins and browser scope unchanged. [Evidence](docs/transactions/011.18-EDITORIAL_FRESHNESS.md).
