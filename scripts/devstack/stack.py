@@ -43,7 +43,7 @@ from .http import FixtureHandler,FixtureLogin
 
 def url(s):return f"https://127.0.0.1:{s.server_port}"
 @contextmanager
-def stack(assets):
+def stack(assets, *, public_bench=False):
     with tempfile.TemporaryDirectory(prefix="lfc-demo-") as directory, ExitStack() as cleanup:
         root=Path(directory);f=Fixture(root)
         cert,key=root/"cert.pem",root/"key.pem"
@@ -86,6 +86,11 @@ def stack(assets):
             "staff":lambda:("/staff",staff.cookie(staff.open(f.staff_tokens[0],f.web_scope,f.reg_tokens[0]))),
             **{role:(lambda r=role:("/staff/editorial",staff.cookie(staff.open(f.roles[r][0],f.web_scope,website_token=f.roles[r][1])))) for role in f.roles}})
         serve(web)
+        published=None
+        if public_bench:
+            from website.public_bench import PublicBenchBinding, PublicBenchServer
+            published=serve(PublicBenchServer(PublicBenchBinding("127.0.0.1", ("127.0.0.1",), loopback_probe=True),
+                0,runtime,tls,assets,f.web_root,staff_public=web.staff_public,registration=reg))
         # Developer-only handoff files, confined to the private disposable fixture root.
         from json import dumps
         win_cfg=root/"windows-fixture.json"
@@ -96,4 +101,4 @@ def stack(assets):
             fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
             with os.fdopen(fd,"wb") as file:file.write(secret.reveal_bytes())
             proofs[role]=path
-        yield {"windows_config":win_cfg,"windows_proofs":proofs,"url":url(web),"ca":cert,"codes":web.fixture_login.codes,"org":f.org,"event":f.event,"staff_public":url(public),"staff_console":url(gateway),"staff_logistics":url(operations)}
+        yield {"public_bench_url":url(published) if published else None,"public_bench":published,"windows_config":win_cfg,"windows_proofs":proofs,"url":url(web),"ca":cert,"codes":web.fixture_login.codes,"org":f.org,"event":f.event,"staff_public":url(public),"staff_console":url(gateway),"staff_logistics":url(operations)}

@@ -1,6 +1,6 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.21 (Transaction 011.11 common runtime and exact provider cohort). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.22 (Transaction 011.12 public-only test bench hosting). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
@@ -8,8 +8,8 @@ Requirements: Python 3.12, isolated Foundation runtime dependencies as required,
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.21.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.21.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.22.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.22.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -52,3 +52,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 **011.10 — historical R14 browser interoperability (Website20 checkout):** run `python tests/current_cohort_browser.py /path/to/foundation-dev.18 /path/to/staff-dev.22.pyz /path/to/reg-dev.20.pyz /path/to/chrome` for explicit exact Staff22/Reg20 current cohort test. Independently pins both artifacts and byte-identical consumed legacy desk/offline/portal/registration contracts without changing historical demo default pin. Actual Chrome attendee/staff full synthetic workflow passed. Website20 runtime package unchanged. [011.10 evidence](docs/transactions/011.10-CURRENT_COHORT_BROWSER.md).
 
 **011.11 — common development runtime, dev.21:** the Website, Staff dev.23 and Registration dev.21 now use the same exact Foundation dev.55 candidate. The integrated fixture defaults to that independently reviewed cohort; incompatible or modified artifacts fail before provider import. Use `python tests/common_runtime_pins.py STAFF23.pyz REG21.pyz`, `python tests/common_runtime_browser.py FOUNDATION55 STAFF23.pyz REG21.pyz CHROME`, or the disposable demo above. The two browser realms retain separate server-held credentials, scoped Secure/HttpOnly/SameSite cookies and CSRF. This is isolated synthetic verification, not physical-device or production acceptance. Older transaction test commands refer to their historical repository checkouts. [011.11 evidence](docs/transactions/011.11-COMMON_RUNTIME.md).
+
+**011.12 — Round 2 public-only test bench, dev.22:** a separate bounded private-LAN HTTPS listener for the published Website presentation. The ordinary diagnostic and protected developer fixture listener remain loopback-only. Requires explicit literal RFC1918 bind, actual peer IP allowlist, exact host/origin, TLS 1.3 and a certificate valid for the literal bench IP, synthetic test runtime, and at most 900 seconds of access. No owner controls, proof files, fixture sign-in, authenticated staff/attendee pages, credentials, API routes or writes can enter this listener. The public renderer uses the current Staff/Registration published projections; only approved public pages/assets are served. No production or physical bench deployment. [011.12 integration and test evidence](docs/transactions/011.12-PUBLIC_TEST_BENCH.md).

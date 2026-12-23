@@ -64,12 +64,22 @@ class LocalServer(HTTPServer):
         for name,body in (assets or {}).items():
             if name in ("js/lfc-presentation/navigation.mjs","js/lfc-presentation/render.mjs"):
                 self.assets["/assets/foundation/"+name.removeprefix("js/")]=(body,"text/javascript; charset=utf-8")
-        super().__init__(("127.0.0.1",port),Handler)
+        super().__init__((self.listener_address,port),self.handler_class)
+        self.public_origin=f"{'https' if self.secure else 'http'}://{self.listener_address}:{self.server_port}"
         if tls is not None:
             if type(tls) is not TlsServerPolicy:
                 self.server_close();raise ValueError("TLS policy required")
-            try:self.socket=tls.context().wrap_socket(self.socket,server_side=True)
+            try:self.configure_tls(tls)
             except BaseException:self.server_close();raise
+
+    @property
+    def listener_address(self):return "127.0.0.1"
+
+    @property
+    def handler_class(self):return Handler
+
+    def configure_tls(self,tls):
+        self.socket=tls.context().wrap_socket(self.socket,server_side=True)
 
     def get_request(self):
         sock,address=super().get_request();sock.settimeout(3);return sock,address
@@ -86,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
                 parsed=urlsplit(self.path)
                 path=parsed.path
                 if path in {p[0] for p in STATIC} or path=="/search" or re.fullmatch(r"/events/[a-f0-9-]{36}/[a-f0-9-]{36}(?:/(?:pages|info)/[a-z0-9-]{1,80})?",path):
-                    origin=f"{'https' if self.server.secure else 'http'}://127.0.0.1:{self.server.server_port}"
+                    origin=self.server.public_origin
                     canonical=('<link rel="canonical" href="'+html_escape(origin+path,quote=True)+'">').encode()
                     payload=payload.replace(b"</head>",canonical+b"</head>",1)
             except ValueError:pass
@@ -199,7 +209,7 @@ class Handler(BaseHTTPRequestHandler):
                     with LocalStore(StoreConfig(self.server.store_root,"LFC-Website","test")) as store:entries,partial=records(store,self.server.staff_public)
                 else:entries,partial=records(None,self.server.staff_public)
                 if self.path=="/sitemap.xml":
-                    origin=f"{'https' if self.server.secure else 'http'}://127.0.0.1:{self.server.server_port}"
+                    origin=self.server.public_origin
                     return self.respond(200,sitemap(origin,entries),"application/xml; charset=utf-8")
                 query=parse_qs(parsed.query,keep_blank_values=True,strict_parsing=True,max_num_fields=1)
                 if set(query)-{"q"} or len(query.get("q",[""]))!=1 or len(parsed.query)>600:raise ValueError
