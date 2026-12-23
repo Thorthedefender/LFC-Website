@@ -63,7 +63,7 @@ def run(candidate):
         package_env={k:v for k,v in env.items() if k!="PYTHONPATH"}
         for command,e in ((source,env),(package,package_env)):
             result=subprocess.run([*command,*args,"doctor"],env=e,capture_output=True,text=True,check=True,timeout=15)
-            assert json.loads(result.stdout)["foundation_version"]=="0.1.0-dev.59"
+            assert json.loads(result.stdout)["foundation_version"]=="0.1.0-dev.60"
             check_listener(command,args,e)
         cert,key=root/"test-cert.pem",root/"test-key.pem"
         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-sha256","-nodes","-keyout",str(key),"-out",str(cert),"-days","1","-subj","/CN=synthetic-website","-addext","subjectAltName=IP:127.0.0.1","-addext","basicConstraints=critical,CA:TRUE"],check=True,capture_output=True,timeout=20)

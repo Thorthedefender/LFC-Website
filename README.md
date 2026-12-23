@@ -1,10 +1,10 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.25 (Transaction 011.15 coordinated attendance-isolated runtime). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.26 (Transaction 011.16 exact Foundation60 common runtime). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
-Requirements: Python 3.12, isolated Foundation runtime dependencies as required, OpenSSL executable for ephemeral TLS fixture checks. Use the separately verified Foundation dev.59 development candidate from commit `b0b93ebc69e6f64d92781ae67fe30fb125b54183`; exact artifact and evidence hashes are in `src/website/foundation-pin.json`. Do not use a production secret or actual attendee/staff data.
+Requirements: Python 3.12, isolated Foundation runtime dependencies as required, OpenSSL executable for ephemeral TLS fixture checks. Use the separately verified Foundation dev.60 development candidate from commit `3778ff94afa92e5833d7b89a97939f2959c2dfd1`; exact artifact and evidence hashes are in `src/website/foundation-pin.json`. Do not use a production secret or actual attendee/staff data.
 
 ```sh
 python scripts/build.py
@@ -60,3 +60,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 - [011.14 exact common runtime and HR isolation](docs/transactions/011.14-IDENTITY_COHORT.md): Foundation58 / Staff26 / Reg23, existing public and protected browser flows unchanged; new native HR identity commands are not exposed to browser sessions.
 
 **011.15 — exact Foundation59/Staff28/Reg24 common runtime:** browser surface remains exact 1.1, explicitly excludes both new attendance commands and previous HR native-only routes. [Evidence](docs/transactions/011.15-ATTENDANCE_ISOLATED_RUNTIME.md).
+
+**011.16 — exact Foundation60/Staff29/Reg25 common runtime:** [Evidence](docs/transactions/011.16-FOUNDATION60_COMMON_RUNTIME.md). Browser console remains 1.1, no native HR or Master bench-check commands.
