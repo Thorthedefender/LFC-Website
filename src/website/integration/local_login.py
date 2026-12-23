@@ -14,6 +14,11 @@ _TOKEN=re.compile(r"[A-Za-z0-9_-]{43}")
 DENIED={"code":"DENIED"}
 
 
+def _pass_control(id_,label):
+    return ('<button type="button" class="password-toggle" hidden data-password-toggle aria-pressed="false" aria-controls="'+id_+
+            '" data-password-label="'+label+'">Show '+label+'</button>')
+
+
 def _secret(value):
     if type(value) is not str:raise ValueError("INVALID_CREDENTIAL")
     return SecretValue(value.encode("utf-8"))
@@ -43,20 +48,20 @@ class LocalAttendeeLogin:
     def form(self,path,notice=None,session=None):
         if path=="/attendee/password":
             if session is None:raise ValueError("SESSION_REQUIRED")
-            body=('<form method="post" action="/attendee/password"><input type="hidden" name="csrf" value="'+escape(session.csrf,quote=True)+'">'
-                  '<label for="current">Current test passphrase</label><input id="current" name="current" type="password" required autocomplete="current-password" minlength="15" maxlength="128">'
-                  '<label for="new">New test passphrase</label><input id="new" name="password" type="password" required autocomplete="new-password" minlength="15" maxlength="128">'
-                  '<label for="confirm">Confirm new passphrase</label><input id="confirm" name="confirm" type="password" required autocomplete="new-password" minlength="15" maxlength="128">'
+            body=('<form class="local-account-form" method="post" action="/attendee/password"><input type="hidden" name="csrf" value="'+escape(session.csrf,quote=True)+'">'
+                  '<label for="current">Current test passphrase</label><input id="current" name="current" type="password" required autocomplete="current-password" minlength="15" maxlength="128">'+_pass_control("current","current passphrase")+
+                  '<label for="new">New test passphrase</label><input id="new" name="password" type="password" required autocomplete="new-password" minlength="15" maxlength="128">'+_pass_control("new","new passphrase")+
+                  '<label for="confirm">Confirm new passphrase</label><input id="confirm" name="confirm" type="password" required autocomplete="new-password" minlength="15" maxlength="128">'+_pass_control("confirm","confirmation passphrase")+
                   '<button class="button" type="submit">Change test passphrase</button></form><a href="/attendee">Back to account</a>')
             title="Change test passphrase"
         else:
             create=path=="/attendee/create"
             title="Create synthetic attendee account" if create else "Attendee test sign-in"
             nonce=self.form_nonce(path)
-            body=('<form method="post" action="'+path+'"><input type="hidden" name="csrf" value="'+escape(nonce,quote=True)+'">'
-                  '<label for="handle">Synthetic account handle</label><input id="handle" name="handle" required maxlength="37" placeholder="test-yourhandle" autocomplete="username">'
-                  '<label for="password">Test passphrase</label><input id="password" name="password" type="password" required minlength="15" maxlength="128" autocomplete="'+("new-password" if create else "current-password")+'">')
-            if create:body+='<label for="confirm">Confirm test passphrase</label><input id="confirm" name="confirm" type="password" required autocomplete="new-password" minlength="15" maxlength="128">'
+            body=('<form class="local-account-form" method="post" action="'+path+'"><input type="hidden" name="csrf" value="'+escape(nonce,quote=True)+'">'
+                  '<label for="handle">Synthetic account handle</label><input id="handle" name="handle" required maxlength="37" placeholder="test-yourhandle" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="handle-help"><p id="handle-help" class="form-help">Use a test- handle, not real contact information.</p>'
+                  '<label for="password">Test passphrase</label><input id="password" name="password" type="password" required minlength="15" maxlength="128" autocomplete="'+("new-password" if create else "current-password")+'" aria-describedby="passphrase-help"><p id="passphrase-help" class="form-help">Use 15–128 characters.</p>'+_pass_control("password","passphrase"))
+            if create:body+='<label for="confirm">Confirm test passphrase</label><input id="confirm" name="confirm" type="password" required autocomplete="new-password" minlength="15" maxlength="128">'+_pass_control("confirm","confirmation passphrase")
             body+='<button class="button" type="submit">'+("Create test account" if create else "Sign in to test account")+'</button></form>'
             body+=('<a href="/attendee/signin">Already have a test account? Sign in</a>' if create else '<a href="/attendee/create">Create a test account</a>')
         return layout(path,title,'<p class="notice">Synthetic test only. Use a test- handle and a new synthetic passphrase, never real personal information or a real password.</p>'+body,realm="attendee",status=notice)
