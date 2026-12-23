@@ -12,6 +12,7 @@ from .desk_workspace import DeskView,RecoverySlot
 from .program_workspace import ProgramReview
 from .workboard import Workboard
 from .shift_workspace import ShiftReview
+from .notice_workspace import NoticeReview
 
 COOKIE="lfc_staff_session"
 
@@ -28,6 +29,7 @@ class StaffSession:
     program:ProgramReview|None=field(default=None,repr=False)
     workboard:Workboard|None=field(default=None,repr=False)
     shift:ShiftReview|None=field(default=None,repr=False)
+    notice:NoticeReview|None=field(default=None,repr=False)
 
 
 class StaffSessions:
@@ -57,7 +59,7 @@ class StaffSessions:
                 key=(scope.org_id,scope.event_id,actor,sha256(reg_token.reveal_bytes()).digest()) if reg_token is not None else None
                 if key is not None and key not in self._desk_slots and len(self._desk_slots)<100:self._desk_slots[key]=RecoverySlot()
                 desk=DeskView(actor,self._desk_slots.get(key))
-            self._entries[sha256(secret.encode()).hexdigest()]=StaffSession(scope,token,expires,secrets.token_urlsafe(32),reg_token,website_token,desk,ProgramReview(actor) if actor is not None else None,Workboard(actor) if actor is not None else None,ShiftReview(actor) if actor is not None else None)
+            self._entries[sha256(secret.encode()).hexdigest()]=StaffSession(scope,token,expires,secrets.token_urlsafe(32),reg_token,website_token,desk,ProgramReview(actor) if actor is not None else None,Workboard(actor) if actor is not None else None,ShiftReview(actor) if actor is not None else None,NoticeReview(actor) if actor is not None else None)
         return secret
 
     @staticmethod

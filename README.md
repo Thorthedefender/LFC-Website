@@ -1,6 +1,6 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.19 (Transaction 011.08 reviewed shift requests and assignment). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.20 (Transaction 011.09 reviewed internal notice management). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
@@ -8,8 +8,8 @@ Requirements: Python 3.12, isolated Foundation runtime dependencies as required,
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.19.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.19.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.20.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.20.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -46,3 +46,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 **011.07 — reviewed Staff task workboard, dev.18.** On Staff operations, view your current owning tasks, internal announcements and authorized inventory. Start or complete selected assigned tasks; managers can review cancellation. Each action requires a fresh exact review of the owning task ID, title, state and revision; the provider independently checks authorization and revision. The isolated browser session consumes confirmation references, and a competing change or unavailable response requires refreshing current state, never blindly replaying an attempted operation. Current exact Staff dev.22 and historical Reg dev.16 console fixtures; real Chrome exercises start and complete. [011.07 evidence](docs/transactions/011.07-TASK_WORKBOARD.md).
 
 **011.08 — staff shift workspace, dev.19:** browse current named shifts with exact UTC times and capacity maximum; request a selected shift or, when current manager and directory grants permit, choose an active scoped member and review assignment. Fresh exact session-bound review and owning state recheck, explicit request reference/outcome, provider capacity/overlap checks, no free-slot claim. Limited or unauthorized choices disabled. Known request manager review remains reference-based pending a provider request-list extension. [011.08 evidence](docs/transactions/011.08-SHIFT_WORKSPACE.md).
+
+**011.09 — reviewed internal notice management, dev.20:** authorized current manager can review exact synthetic notice publication (one stable server-created reference) or withdraw a selected current notice. Unknown outcome retains the original ID/content and must reconcile in owning view; no new notice until resolved, and an absent result can only reopen the same exact operation for review. No external message delivery. [011.09 evidence](docs/transactions/011.09-INTERNAL_NOTICE_MANAGEMENT.md).

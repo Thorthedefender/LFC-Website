@@ -133,7 +133,17 @@ def run(candidate,staff,reg,chrome):
                     assert page.get_by_text("Owning Staff confirmed task "+target+".",exact=True).is_visible()
                     layout(page)
                 assert page.get_by_role("button",name="Review complete task").count()==0
+                page.get_by_label("Notice title").fill("Synthetic browser announcement")
+                page.get_by_label("Internal notice text").fill("Test-only internal shift information.")
+                page.get_by_role("button",name="Review internal notice publication").click()
+                assert page.get_by_role("heading",name="Review exact internal notice publication").is_visible()
+                page.get_by_role("button",name="Confirm exact notice operation").click();assert page.get_by_text("Owning Staff confirmed internal notice publication.",exact=True).is_visible()
+                assert page.get_by_text("Synthetic browser announcement",exact=True).count()>0
+                page.get_by_label("Current published notice").select_option(index=0)
+                page.get_by_role("button",name="Review internal notice withdrawal").click()
+                page.get_by_role("button",name="Confirm exact notice operation").click();assert page.get_by_text("Owning Staff confirmed internal notice withdrawal.",exact=True).is_visible()
+                assert page.get_by_text("Synthetic browser announcement",exact=True).count()==0
                 assert page.goto(origin+"/attendee").status==403;c.close()
-                print("Actual Chrome desktop/mobile, keyboard skip focus, real attendee form checkout/receipt/badge, Staff finance, duplicate check-in, reviewed badge replacement QR and unchanged admission, typed program/vendor review and actual cancellation, reviewed shift request/member assignment, workboard start/complete, and realm isolation passed.")
+                print("Actual Chrome desktop/mobile, keyboard skip focus, real attendee form checkout/receipt/badge, Staff finance, duplicate check-in, reviewed badge replacement QR and unchanged admission, typed program/vendor review and actual cancellation, reviewed shift request/member assignment, workboard start/complete and internal notice publish/withdraw, and realm isolation passed.")
             finally:browser.close()
 if __name__=="__main__":run(*(Path(s) for s in sys.argv[1:]))

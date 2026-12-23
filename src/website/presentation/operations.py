@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from lfc_foundation.values import parse_timestamp
 from .pages import layout
 from .workboard import panel
+from .internal_notices import panel as notice_panel
 
 ZONES={"UTC","America/Chicago"}
 
@@ -34,4 +35,4 @@ def staff_dashboard(view,session=None,context=None,now=0,notice=None):
     inventory=list_items(view["inventory"],lambda r:escape(r["name"])+f' ({r["available"]} of {r["total"]} available)',"No inventory available to this role.")
     msg="Some results omitted by provider's bounded response." if view["truncated"] else "Current authorized operational projection."
     return layout("/staff/operations","Staff operations",'<p><a href="/staff/operations">Refresh current operations</a> · <a href="/staff/console">Staff console</a></p><section><h2>Tasks</h2>'+tasks+
-                  '</section>'+panel(view,session,context,now)+'<section><h2>Announcements</h2>'+announcements+'</section><section><h2>Inventory</h2>'+inventory+'</section>',realm="staff",status=notice or msg)
+                  '</section>'+panel(view,session,context,now)+'<section><h2>Announcements</h2>'+announcements+'</section>'+notice_panel(view,session,context,now)+'<section><h2>Inventory</h2>'+inventory+'</section>',realm="staff",status=notice or msg)
