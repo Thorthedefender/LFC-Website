@@ -17,6 +17,26 @@ def _same_contract(archive, name, local, checksum):
         raise ValueError("Provider contract differs from reviewed pin")
 
 
+def _verify_console_subset(upstream, local):
+    """Website retains the exact reviewed 1.1 command scope; HR additions stay native-only."""
+    if upstream.get("version") != "1.2.0" or local.get("version") != "1.1.0":
+        raise ValueError("Unreviewed console version")
+    expected = {
+        "hr-personnel-label": ["membership_id", "revision", "display_name"],
+        "hr-roster": [],
+        "hr-shift-review": ["request_id", "review", "approve"],
+    }
+    projected = dict(upstream)
+    commands = dict(projected["commands"])
+    for name, fields in expected.items():
+        if commands.pop(name, None) != fields:
+            raise ValueError("Unreviewed console HR extension")
+    projected["commands"] = commands
+    projected["version"] = "1.1.0"
+    if projected != local:
+        raise ValueError("Existing Website console contract changed")
+
+
 def check_common(staff, reg):
     pins = json.loads((PINS / "common-runtime-pin.json").read_text())
     sp, rp = pins["LFC-Staff-System"], pins["LFC-Reg-System"]
@@ -28,8 +48,9 @@ def check_common(staff, reg):
             fp = json.loads(archive.read(path + "/foundation-pin.json"))
             if any(fp[k] != v for k, v in pins["foundation"].items()):
                 raise ValueError("Provider Foundation runtime differs")
-        _same_contract(s, "staff_system/console/console-v1.json",
-                       "staff-console-v1.json", sp["contract_sha256"])
+        _same_contract(s, "staff_system/console/console-v1.json", None, sp["contract_sha256"])
+        _verify_console_subset(json.loads(s.read("staff_system/console/console-v1.json")),
+                               json.loads((PINS / "staff-console-v1.json").read_text()))
         operations = json.loads((PINS / "staff-operations-pin.json").read_text())["contracts"]
         for local, name in (("staff-logistics-v1.json", "staff_system/logistics/logistics-v1.json"),
                             ("staff-public-program-v1.json", "staff_system/program/public-program-v1.json")):
