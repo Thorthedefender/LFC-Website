@@ -49,12 +49,12 @@ def run(candidate):
             page=Page(body)
             assert page.find("html",lang="en") and page.find("meta",name="viewport")
             assert len(page.find("h1"))==1 and page.find("main",id="main",tabindex="-1")
-            assert page.find("a",href="#main") and page.find("nav",**{"aria-label":"Primary"})
+            assert page.find("a",href="#main") and page.find("nav",**{"aria-label":"Primary"}) and page.find("nav",**{"aria-label":"Account access"})
             assert not page.find("a",href="/staff/operations")
             if status==200:assert len(page.find("a",href=route,**{"aria-current":"page"}))==1
             else:assert b"Authentication unavailable" in body and not page.find("form")
         _,_,css=get("/assets/theme.css")
-        for property in (b"@media (max-width:",b":focus-visible",b".skip:focus",b"prefers-reduced-motion",b"minmax(min(100%"):
+        for property in (b"@media (max-width:",b":focus-visible",b".skip:focus",b"prefers-reduced-motion",b"minmax(min(100%",b"grid-template-columns: minmax(0, 1fr)",b"input:not([type=",b"min-height: 2.75rem"):
             assert property in css
         for fore,back in (("#172522","#f7faf7"),("#103f34","#ffffff"),("#ffffff","#145444"),("#64370d","#fff3df"),("#425d55","#f7faf7")):
             assert contrast(fore,back)>=4.5,(fore,back,contrast(fore,back))

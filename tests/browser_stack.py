@@ -48,7 +48,13 @@ def run(candidate,staff,reg,chrome,*,package_check=check_packages):
                     c.close()
                 c=context(390,844);page=c.new_page();login(page,"attendee")
                 assert page.url.endswith("/attendee");layout(page)
-                page.get_by_label("Display name").fill("Synthetic browser demo");page.get_by_role("button",name="Create event profile").click()
+                # Real mobile layout, not just a stylesheet assertion: labeled
+                # fields and their associated action occupy separate full rows.
+                field=page.get_by_label("Display name");action=page.get_by_role("button",name="Create event profile")
+                bounds=field.bounding_box();button_bounds=action.bounding_box()
+                assert bounds and button_bounds and bounds["height"]>=44 and button_bounds["height"]>=44
+                assert button_bounds["y"]>=bounds["y"]+bounds["height"] and abs(button_bounds["width"]-bounds["width"])<2
+                field.fill("Synthetic browser demo");action.click()
                 reference=page.get_by_text("Registration reference:",exact=False).locator("code").inner_text();assert str(uuid.UUID(reference))==reference
                 page.get_by_role("button",name="Reserve and add to cart").click();page.get_by_text("Cart: added",exact=True).wait_for()
                 page.get_by_role("button",name="Review and create order").click();page.get_by_text("Order: pending",exact=True).wait_for()
