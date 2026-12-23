@@ -1,15 +1,15 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.28 (Transaction 011.18 editorial freshness readiness repair). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.29 (Transaction 011.19 common F62 runtime; editorial freshness remains enforced). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
-Requirements: Python 3.12, isolated Foundation runtime dependencies as required, OpenSSL executable for ephemeral TLS fixture checks. Use the separately verified Foundation dev.61 development candidate from commit `63de67653d8ef973398e2a66cf7a8d76d6abf73b`; exact artifact and evidence hashes are in `src/website/foundation-pin.json`. Do not use a production secret or actual attendee/staff data.
+Requirements: Python 3.12, isolated Foundation runtime dependencies as required, OpenSSL executable for ephemeral TLS fixture checks. Use the separately verified Foundation dev.62 development candidate from commit `b256354f2a8604bfda0387c59c28aaff74119299`; exact artifact and evidence hashes are in `src/website/foundation-pin.json`. Do not use a production secret or actual attendee/staff data.
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.28.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.28.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.29.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.29.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -66,3 +66,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 **011.17 — exact Foundation61/Staff31/Reg26 common runtime:** the Website remains on its reviewed browser console 1.1. All prior native-only HR and the new primary department roster, preview and confirm commands are explicitly excluded; no new protected or public routes. [Evidence](docs/transactions/011.17-FOUNDATION61_COMMON_RUNTIME.md).
 
 **011.18 — editorial freshness readiness repair:** grant freshness is measured after the Staff HTTPS response and rechecked after independent Website proof validation, immediately before the authorization decision. Backward clock movement, future or stale projections and expired proofs/grants remain denied. Exact Foundation61/Staff31/Reg26 pins and browser scope unchanged. [Evidence](docs/transactions/011.18-EDITORIAL_FRESHNESS.md).
+
+**011.19 — common F62 runtime and Staff32 role isolation:** exact Staff console 1.6 subtracts the six native-only role commands as well as all earlier native HR operations. Website 1.1 browser contract unchanged. Prior signed sequence7 immutable. No deployment or Actions.

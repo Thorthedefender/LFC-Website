@@ -16,8 +16,8 @@ def run(staff, reg):
         upstream = json.loads(archive.read("staff_system/console/console-v1.json"))
     local = json.loads((PINS / "staff-console-v1.json").read_text())
     _verify_console_subset(upstream, local)
-    assert not {"hr-personnel-label", "hr-roster", "hr-shift-review", "hr-identity-roster", "hr-invite-request", "hr-invite-approve", "hr-invite-issue", "hr-offboard", "hr-attendance-roster", "hr-attendance-transition", "hr-department-roster", "hr-department-preview", "hr-department-confirm"} & local["commands"].keys()
-    for change in ("unreviewed", "changed", "missing", "missing-department", "changed-department"):
+    assert not {"hr-personnel-label", "hr-roster", "hr-shift-review", "hr-identity-roster", "hr-invite-request", "hr-invite-approve", "hr-invite-issue", "hr-offboard", "hr-attendance-roster", "hr-attendance-transition", "hr-department-roster", "hr-department-preview", "hr-department-confirm","hr-role-roster","hr-role-preview","hr-role-request","hr-role-review","hr-role-approve","hr-role-commit"} & local["commands"].keys()
+    for change in ("unreviewed", "changed", "missing", "missing-department", "changed-department", "missing-role", "changed-role"):
         modified = deepcopy(upstream)
         if change == "unreviewed":
             modified["commands"]["unreviewed"] = []
@@ -27,8 +27,12 @@ def run(staff, reg):
             modified["commands"].pop("hr-identity-roster")
         elif change == "missing-department":
             modified["commands"].pop("hr-department-roster")
-        else:
+        elif change == "changed-department":
             modified["commands"]["hr-department-confirm"].append("role")
+        elif change == "missing-role":
+            modified["commands"].pop("hr-role-roster")
+        else:
+            modified["commands"]["hr-role-commit"].append("role")
         with TestCase().assertRaises(ValueError):
             _verify_console_subset(modified, local)
     with TemporaryDirectory() as root:
