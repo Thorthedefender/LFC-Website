@@ -1,0 +1,45 @@
+"""Verify the exact, independently built common-runtime development cohort."""
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+import json
+
+PINS = Path(__file__).resolve().parents[2] / "src/website/integration"
+
+
+def _digest(data):
+    return sha256(data).hexdigest()
+
+
+def _same_contract(archive, name, local, checksum):
+    payload = archive.read(name)
+    if _digest(payload) != checksum or (local is not None and payload != (PINS / local).read_bytes()):
+        raise ValueError("Provider contract differs from reviewed pin")
+
+
+def check_common(staff, reg):
+    pins = json.loads((PINS / "common-runtime-pin.json").read_text())
+    sp, rp = pins["LFC-Staff-System"], pins["LFC-Reg-System"]
+    for package, pin in ((staff, sp), (reg, rp)):
+        if _digest(package.read_bytes()) != pin["artifact_sha256"]:
+            raise ValueError("Common-runtime provider artifact differs from reviewed pin")
+    with ZipFile(staff) as s, ZipFile(reg) as r:
+        for archive, path in ((s, "staff_system"), (r, "reg_system")):
+            fp = json.loads(archive.read(path + "/foundation-pin.json"))
+            if any(fp[k] != v for k, v in pins["foundation"].items()):
+                raise ValueError("Provider Foundation runtime differs")
+        _same_contract(s, "staff_system/console/console-v1.json",
+                       "staff-console-v1.json", sp["contract_sha256"])
+        operations = json.loads((PINS / "staff-operations-pin.json").read_text())["contracts"]
+        for local, name in (("staff-logistics-v1.json", "staff_system/logistics/logistics-v1.json"),
+                            ("staff-public-program-v1.json", "staff_system/program/public-program-v1.json")):
+            _same_contract(s, name, local, operations[local])
+        for local, name in (("reg-registration-v1.json", "reg_system/webapi/registration-v1.json"),
+                            ("reg-portal-v1.json", "reg_system/portal/portal-v1.json")):
+            _same_contract(r, name, local, rp["contracts"][local])
+        for pin_path, name in (("staff_system/integration/reg-privacy-pin.json", "reg_system/desk/desk-v1.json"),
+                               ("staff_system/offline/reg-offline-pin.json", "reg_system/offline/offline-v1.json")):
+            _same_contract(r, name, None, json.loads(s.read(pin_path))["contract_sha256"])
+        ref = json.loads(r.read("reg_system/integration/staff-provider-pin.json"))
+        if ref["artifact_sha256"] != sp["artifact_sha256"]:
+            raise ValueError("Registration Staff reference pin differs")
