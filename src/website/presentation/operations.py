@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 from lfc_foundation.values import parse_timestamp
 from .pages import layout
+from .workboard import panel
 
 ZONES={"UTC","America/Chicago"}
 
@@ -25,7 +26,7 @@ def schedule_page(view,room="",zone="America/Chicago"):
     return layout("/schedule","Event schedule",contents,status="Current Staff-System publication")
 
 
-def staff_dashboard(view):
+def staff_dashboard(view,session=None,context=None,now=0,notice=None):
     def list_items(items,render,empty):
         return '<ul>'+''.join('<li>'+render(row)+'</li>' for row in items)+'</ul>' if items else '<p>'+empty+'</p>'
     tasks=list_items(view["tasks"],lambda r:escape(r["title"])+" — "+escape(r["state"]),"No accessible tasks.")
@@ -33,4 +34,4 @@ def staff_dashboard(view):
     inventory=list_items(view["inventory"],lambda r:escape(r["name"])+f' ({r["available"]} of {r["total"]} available)',"No inventory available to this role.")
     msg="Some results omitted by provider's bounded response." if view["truncated"] else "Current authorized operational projection."
     return layout("/staff/operations","Staff operations",'<p><a href="/staff/operations">Refresh current operations</a> · <a href="/staff/console">Staff console</a></p><section><h2>Tasks</h2>'+tasks+
-                  '</section><section><h2>Announcements</h2>'+announcements+'</section><section><h2>Inventory</h2>'+inventory+'</section>',realm="staff",status=msg)
+                  '</section>'+panel(view,session,context,now)+'<section><h2>Announcements</h2>'+announcements+'</section><section><h2>Inventory</h2>'+inventory+'</section>',realm="staff",status=notice or msg)

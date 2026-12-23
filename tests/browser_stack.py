@@ -113,7 +113,16 @@ def run(candidate,staff,reg,chrome):
                 page.get_by_role("button",name="Confirm exact operation").click()
                 assert page.get_by_text("cancelled",exact=True).is_visible()
                 assert page.locator("#vendor-cancel-application").count()==0
+                assert page.goto(origin+"/staff/operations").status==200;layout(page)
+                assert page.get_by_text("Synthetic registration preparation",exact=True).count()>0
+                for label,target in (("Review start task","in-progress"),("Review complete task","completed")):
+                    page.get_by_role("button",name=label,exact=True).click()
+                    assert page.get_by_role("heading",name="Review exact task transition").is_visible()
+                    page.get_by_role("button",name="Confirm exact task transition").click()
+                    assert page.get_by_text("Owning Staff confirmed task "+target+".",exact=True).is_visible()
+                    layout(page)
+                assert page.get_by_role("button",name="Review complete task").count()==0
                 assert page.goto(origin+"/attendee").status==403;c.close()
-                print("Actual Chrome desktop/mobile, keyboard skip focus, real attendee form checkout/receipt/badge, Staff finance, duplicate check-in, reviewed badge replacement QR and unchanged admission, typed program/vendor review and actual cancellation, and realm isolation passed.")
+                print("Actual Chrome desktop/mobile, keyboard skip focus, real attendee form checkout/receipt/badge, Staff finance, duplicate check-in, reviewed badge replacement QR and unchanged admission, typed program/vendor review and actual cancellation, reviewed workboard start/complete, and realm isolation passed.")
             finally:browser.close()
 if __name__=="__main__":run(*(Path(s) for s in sys.argv[1:]))

@@ -42,6 +42,7 @@ def run(candidate,staff_package,reg_package):
         from staff_system.integration import EventReferenceProvider,ServiceDirectory,ReferenceServer
         from staff_system.integration.desk_client import RegDeskClient
         from staff_system.logistics.provider import LogisticsProvider
+        from staff_system.logistics.workboard import Workboard
         from staff_system.program import Programs
         from staff_system.vendors import Vendors
         from staff_system.logistics.server import LogisticsServer
@@ -85,14 +86,15 @@ def run(candidate,staff_package,reg_package):
                             r.create_edition(EventScope(org,event),con,venue,"Synthetic event","2027-01-15T00:00:00.000Z","2027-01-16T00:00:00.000Z")
                             r.transition(EventScope(org,event),0,"published")
                         subjects=[new_id(),new_id()];actors=[new_id(),new_id()]
-                        for subject,actor in zip(subjects,actors,strict=True):
-                            seed_test_operator(staff,staff_trust,scope,subject,actor,now+1000)
+                        members=[seed_test_operator(staff,staff_trust,scope,subject,actor,now+1000) for subject,actor in zip(subjects,actors,strict=True)]
+                        dept=new_id();r.create_department(scope,dept,"Synthetic Operations")
                         authority=StaffAuthority(staff,staff_trust,staff_issuer,clock=lambda:now)
                         reg_actions=("reg.catalog.manage","reg.attendee.lookup","reg.registration.manage","reg.badge.checkin","reg.badge.reprint","reg.finance.read","reg.refund.request","reg.refund.execute","reg.export.private")
                         staff_tokens=[SecretValue(staff_issuer.issue(s," ".join(ADMIN_ACTIONS)).access.encode()) for s in subjects]
                         reg_tokens=[SecretValue(reg_issuer.issue(s," ".join(reg_actions)).access.encode()) for s in subjects]
                         room,panel,vendor_pool,vendor_app=(new_id() for _ in range(4))
                         admin,applicant=(t.reveal_text() for t in staff_tokens)
+                        task=new_id();assert Workboard(authority).create_task(admin,scope,task,dept,members[0],"Synthetic browser task")=="assigned"
                         pg=Programs(authority);vd=Vendors(authority)
                         assert pg.room(admin,scope,room,"Synthetic browser room",30)=="created"
                         assert pg.apply(applicant,scope,panel,"Synthetic browser panel","Test only",60)=="pending"
@@ -163,6 +165,7 @@ def run(candidate,staff_package,reg_package):
                                                 # Real invited staff restricted to shift-read, no desk or safety read.
                                                 inv=Invitations(authority);subject=new_id();request=inv.request(staff_tokens[0].reveal_text(),scope,subject,"volunteer",now+400)
                                                 self.assertEqual(inv.approve(staff_tokens[1].reveal_text(),scope,request),"approved")
+                                                request_id_vol=request
                                                 invite=inv.issue(staff_tokens[0].reveal_text(),scope,request)
                                                 vol=staff_issuer.issue(subject,"staff.shift.read reg.attendee.lookup").access
                                                 self.assertEqual(inv.accept(invite.secret,vol),"accepted")
@@ -233,6 +236,53 @@ def run(candidate,staff_package,reg_package):
                                                             admit["scan_id"]=new_id();status,html=request("/staff/console/desk",cookie,admit);self.assertEqual(status,200);self.assertIn(b"revoked-or-unknown",html)
                                                             status,html=request("/staff/console/finance");self.assertEqual(status,200);self.assertIn(b"Net Minor",html)
                                                             self.assertEqual(request("/staff/console/finance",bad_cookie)[0],403)
+                                                            # Exact task review with competing independent provider sessions.
+                                                            op="/staff/operations";status,html=request(op,cookie);self.assertEqual(status,200);self.assertIn(b"Synthetic browser task",html)
+                                                            tc=CSRF(html).token
+                                                            form={"csrf":tc,"command":"task-review","task":task,"revision":"0","target":"in-progress"}
+                                                            self.assertEqual(request(op,cookie,form,src="https://outside.invalid")[0],403)
+                                                            self.assertEqual(request(op,cookie,{**form,"task":new_id()})[0],400)
+                                                            self.assertEqual(request(op,cookie,{**form,"revision":"1"})[0],400)
+                                                            self.assertEqual(request(op,cookie,{**form,"target":"completed"})[0],400)
+                                                            low_html=request(op,low_cookie)[1]
+                                                            self.assertNotIn(b"Synthetic browser task",low_html)
+                                                            self.assertEqual(request(op,low_cookie,{**form,"csrf":CSRF(request("/staff/console",low_cookie)[1]).token})[0],400)
+                                                            # Volunteer can see and progress only the assigned task, never manager-cancel.
+                                                            volunteer_task=new_id()
+                                                            self.assertEqual(Workboard(authority).create_task(admin,scope,volunteer_task,dept,request_id_vol,"Synthetic volunteer task"),"assigned")
+                                                            status,low_html=request(op,low_cookie);self.assertEqual(status,200);self.assertIn(b"Synthetic volunteer task",low_html);self.assertNotIn(b"Review cancel task",low_html)
+                                                            low_form={"csrf":CSRF(low_html).token,"command":"task-review","task":volunteer_task,"revision":"0","target":"cancelled"}
+                                                            self.assertEqual(request(op,low_cookie,low_form)[0],400)
+                                                            status,low_html=request(op,low_cookie,{**low_form,"target":"in-progress"});self.assertEqual(status,200)
+                                                            low_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',low_html).group(1).decode()
+                                                            self.assertEqual(request(op,low_cookie,{"csrf":low_form["csrf"],"command":"task-confirm","reference":low_ref})[0],200)
+                                                            status,html=request(op,cookie,form);self.assertEqual(status,200)
+                                                            task_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            confirm={"csrf":tc,"command":"task-confirm","reference":task_ref}
+                                                            other_html=request(op,fresh_cookie)[1];other_csrf=CSRF(other_html).token
+                                                            self.assertNotIn(task_ref.encode(),other_html)
+                                                            self.assertEqual(request(op,fresh_cookie,{**confirm,"csrf":other_csrf})[0],400)
+                                                            self.assertEqual(request(op,cookie,{**confirm,"command":"task-cancel-review"})[0],200)
+                                                            status,html=request(op,cookie,form);self.assertEqual(status,200)
+                                                            task_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            now+=31;self.assertEqual(request(op,cookie,{**confirm,"reference":task_ref})[0],400)
+                                                            status,html=request(op,cookie,form);self.assertEqual(status,200)
+                                                            task_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            # A competing owning operation changes revision after review.
+                                                            self.assertEqual(opclient.advance(staff_tokens[0],webscope,task,0,"in-progress"),{"state":"in-progress"})
+                                                            self.assertEqual(request(op,cookie,{**confirm,"reference":task_ref})[0],409)
+                                                            self.assertEqual(request(op,cookie,{**confirm,"command":"task-cancel-review","reference":task_ref})[0],400)
+                                                            status,html=request(op,cookie,{**form,"revision":"1","target":"completed"});self.assertEqual(status,200)
+                                                            task_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            # Drop the response after actual provider commit; reference is consumed.
+                                                            original_advance=opclient.advance
+                                                            def lost_task(*args):
+                                                                original_advance(*args);raise RuntimeError("test owning response lost")
+                                                            opclient.advance=lost_task
+                                                            try:self.assertEqual(request(op,cookie,{**confirm,"reference":task_ref})[0],503)
+                                                            finally:opclient.advance=original_advance
+                                                            self.assertEqual(request(op,cookie,{**confirm,"reference":task_ref})[0],400)
+                                                            self.assertIn(b"completed",request(op,cookie)[1])
                                                             # Program and vendor target choice, review, expiry and exact owning transitions.
                                                             pgpath="/staff/console/program";vpath="/staff/console/vendors"
                                                             self.assertEqual(request(pgpath,low_cookie)[0],403)
