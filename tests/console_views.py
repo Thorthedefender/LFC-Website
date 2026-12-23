@@ -285,6 +285,53 @@ def run(candidate,staff_package,reg_package):
                                                             finally:opclient.advance=original_advance
                                                             self.assertEqual(request(op,cookie,{**confirm,"reference":task_ref})[0],400)
                                                             self.assertIn(b"completed",request(op,cookie)[1])
+                                                            # Manager-only internal synthetic notices: explicit exact review and stable-ID reconciliation.
+                                                            status,html=request(op,cookie);self.assertEqual(status,200)
+                                                            nc=CSRF(html).token
+                                                            notice_form={"csrf":nc,"command":"notice-review","action":"publish","title":"Synthetic lost notice","body":"No external delivery. Test only."}
+                                                            self.assertEqual(request(op,cookie,notice_form,src="https://outside.invalid")[0],403)
+                                                            low_html=request(op,low_cookie)[1]
+                                                            self.assertNotIn(b"Review internal notice publication",low_html)
+                                                            self.assertEqual(request(op,low_cookie,{**notice_form,"csrf":CSRF(request("/staff/console",low_cookie)[1]).token})[0],403)
+                                                            self.assertEqual(request(op,cookie,{"csrf":nc,"command":"notice-review","action":"retract","notice":new_id()})[0],409)
+                                                            status,html=request(op,cookie,notice_form);self.assertEqual(status,200)
+                                                            notice_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            notice_id=re.search(rb"Notice reference: <code>([a-f0-9-]{36})</code>",html).group(1).decode()
+                                                            exact={"csrf":nc,"command":"notice-confirm","reference":notice_ref}
+                                                            self.assertEqual(request(op,fresh_cookie,{**exact,"csrf":CSRF(request(op,fresh_cookie)[1]).token})[0],400)
+                                                            # Actual provider commit followed by lost response; never generate another notice.
+                                                            original_notice=opclient.publish_notice
+                                                            def lose_notice(*args):
+                                                                original_notice(*args);raise RuntimeError("test notice response lost")
+                                                            opclient.publish_notice=lose_notice
+                                                            try:self.assertEqual(request(op,cookie,exact)[0],503)
+                                                            finally:opclient.publish_notice=original_notice
+                                                            self.assertEqual(request(op,cookie,exact)[0],400)
+                                                            self.assertEqual(request(op,cookie,notice_form)[0],400)
+                                                            status,html=request(op,cookie,{**exact,"command":"notice-reconcile"});self.assertEqual(status,200)
+                                                            self.assertIn(b"exact published internal notice",html)
+                                                            actual=[x for x in opclient.dashboard(staff_tokens[0],webscope)["announcements"] if x["title"]=="Synthetic lost notice"]
+                                                            self.assertEqual([x["id"] for x in actual],[notice_id])
+                                                            # A lost-before-dispatch operation reopens only the original ID for review.
+                                                            next_form={**notice_form,"title":"Synthetic absent notice"}
+                                                            status,html=request(op,cookie,next_form);self.assertEqual(status,200)
+                                                            absent_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            absent_id=re.search(rb"Notice reference: <code>([a-f0-9-]{36})</code>",html).group(1).decode()
+                                                            def unavailable_notice(*args):raise RuntimeError("test predispatch unavailable")
+                                                            opclient.publish_notice=unavailable_notice
+                                                            try:self.assertEqual(request(op,cookie,{"csrf":nc,"command":"notice-confirm","reference":absent_ref})[0],503)
+                                                            finally:opclient.publish_notice=original_notice
+                                                            status,html=request(op,cookie,{"csrf":nc,"command":"notice-reconcile","reference":absent_ref});self.assertEqual(status,200)
+                                                            self.assertIn(absent_id.encode(),html)
+                                                            new_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            self.assertNotEqual(new_ref,absent_ref)
+                                                            self.assertEqual(request(op,cookie,{"csrf":nc,"command":"notice-confirm","reference":new_ref})[0],200)
+                                                            actual=[x for x in opclient.dashboard(staff_tokens[0],webscope)["announcements"] if x["title"]=="Synthetic absent notice"]
+                                                            self.assertEqual([x["id"] for x in actual],[absent_id])
+                                                            status,html=request(op,cookie,{"csrf":nc,"command":"notice-review","action":"retract","notice":notice_id});self.assertEqual(status,200)
+                                                            notice_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            self.assertEqual(request(op,cookie,{"csrf":nc,"command":"notice-confirm","reference":notice_ref})[0],200)
+                                                            self.assertNotIn(notice_id,[x["id"] for x in opclient.dashboard(staff_tokens[0],webscope)["announcements"]])
                                                             # Current typed shift selection: invited volunteer owns request; manager exact member assignment.
                                                             shift_path="/staff/console/shifts"
                                                             code,html=request(shift_path,low_cookie);self.assertEqual(code,200);self.assertIn(b"Synthetic reviewed shift",html)

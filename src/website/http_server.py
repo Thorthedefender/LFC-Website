@@ -2,6 +2,7 @@
 from .integration.workboard import invoke as invoke_workboard
 from .integration.staff import TaskConflict
 from .integration.shift_workspace import view as shift_view,invoke as invoke_shift,COMMANDS as SHIFT_COMMANDS
+from .integration.notice_workspace import invoke as invoke_notice,COMMANDS as NOTICE_COMMANDS,NoticeConflict
 from http.server import HTTPServer,BaseHTTPRequestHandler
 import json
 from lfc_foundation.security import TlsServerPolicy
@@ -320,7 +321,8 @@ class Handler(BaseHTTPRequestHandler):
             context=console.session(session.token,session.scope)
             fields={k:v[0] for k,v in values.items()}
             if section=="operations":
-                current,notice=invoke_workboard(self.server.staff_sessions.client,session,context,fields,self.server.staff_sessions.clock)
+                invoke=invoke_notice if fields.get("command") in NOTICE_COMMANDS else invoke_workboard
+                current,notice=invoke(self.server.staff_sessions.client,session,context,fields,self.server.staff_sessions.clock)
                 return self.respond(200,staff_dashboard(current,session,context,int(self.server.staff_sessions.clock()),notice),"text/html; charset=utf-8")
             if section not in SECTIONS or not _allowed(section,set(context["scope_hints"])):return self._json(403,{"code":"DENIED"})
             if section=="shifts" and fields.get("command") in SHIFT_COMMANDS:
@@ -339,10 +341,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(200,console_page(session,context,section,result,program_view=management,program_now=int(self.server.staff_sessions.clock()),shift_view=shift),"text/html; charset=utf-8")
         except ConsoleDenied:return self._json(403,{"code":"DENIED"})
         except ValueError:return self._json(400,{"code":"INVALID_FORM"})
+        except NoticeConflict:return self.respond(409,layout("/staff","Current notice not confirmed",'<p>Refresh the <a href="/staff/operations">owning workboard</a> to review current state or reconcile the exact retained reference. Do not create a replacement notice blindly.</p>',realm="staff"),"text/html; charset=utf-8")
         except TaskConflict:return self.respond(409,layout("/staff","Current task changed",'<p>The reviewed task is no longer current. No transition confirmed. <a href="/staff/operations">Refresh the workboard</a> and review again.</p>',realm="staff"),"text/html; charset=utf-8")
         except DeskUnavailable:return self.respond(503,layout("/staff","Exact desk result unavailable","<p>No success inferred. Return to the <a href=\"/staff/console/desk\">registration desk</a> to retry the exact saved replacement.</p>",realm="staff"),"text/html; charset=utf-8")
         except Exception:
-            if section=="operations":return self.respond(503,layout("/staff","Owning task result unavailable",'<p>No success inferred. <a href="/staff/operations">Refresh current owning workboard</a> before a new task review.</p>',realm="staff"),"text/html; charset=utf-8")
+            if section=="operations":return self.respond(503,layout("/staff","Owning workboard result unavailable",'<p>No success inferred. <a href="/staff/operations">Refresh current owning workboard</a> and check task state or reconcile the exact retained notice operation.</p>',realm="staff"),"text/html; charset=utf-8")
             if section=="shifts":return self.respond(503,layout("/staff","Owning shift result unavailable",'<p>No success inferred. <a href="/staff/console/shifts">Refresh current shift workspace</a> before another review.</p>',realm="staff"),"text/html; charset=utf-8")
             if section in ("program","vendors"):return self.respond(503,layout("/staff","Owning result unavailable",'<p>No success inferred. Return to the <a href="/staff/console/'+section+'">owning workspace</a> and refresh current state before attempting another action.</p>',realm="staff"),"text/html; charset=utf-8")
             return self.respond(503,layout("/staff","Operation unavailable","<p>Check the current owning provider state before retrying. For registration replacement, return to the <a href=\"/staff/console/desk\">desk</a> and resume exact operation IDs.</p>",realm="staff"),"text/html; charset=utf-8")

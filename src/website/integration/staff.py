@@ -60,6 +60,21 @@ class StaffOperationsClient:
         if result!={"state":target}:raise RuntimeError("INVALID_TASK_RESULT")
         return result
 
+    def _notice(self,token,scope,command,identifier,body,expected):
+        if type(token) is not SecretValue or type(scope) is not Scope:raise ValueError("STAFF_PROOF_REQUIRED")
+        parse_id(identifier)
+        result=self.client.request("POST",f"/staff/v1/orgs/{scope.org_id}/events/{scope.event_id}/logistics/{command}",
+            payload={"announcement":identifier,**body},authorization="Bearer "+token.reveal_text(),timeout=3).value
+        if result!={"state":expected}:raise RuntimeError("INVALID_NOTICE_OUTCOME")
+        return result
+
+    def publish_notice(self,token,scope,identifier,title,body):
+        if type(title) is not str or type(body) is not str or not 1<=len(title)<=100 or not 1<=len(body)<=1000:raise ValueError("INVALID_NOTICE_TEXT")
+        return self._notice(token,scope,"announcement-publish",identifier,{"title":title,"body":body},"published")
+
+    def retract_notice(self,token,scope,identifier):
+        return self._notice(token,scope,"announcement-retract",identifier,{},"retracted")
+
 
 def validate_dashboard(value,scope):
     if (type(value) is not dict or set(value)!={"event_id","tasks","announcements","inventory","truncated"}
