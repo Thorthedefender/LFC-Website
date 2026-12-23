@@ -8,8 +8,8 @@ Requirements: Python 3.12, isolated Foundation runtime dependencies as required,
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.25.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.25.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.26.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.26.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
