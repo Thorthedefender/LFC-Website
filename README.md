@@ -13,7 +13,7 @@ python dist/lfc-website-0.1.0-dev.20.pyz --foundation-candidate /path/to/candida
 python tests/smoke.py /path/to/candidate
 ```
 
-Serve prints its assigned literal loopback address and port. For local HTTPS provide both `--cert /path/to/test-cert.pem --key /path/to/test-key.pem`. Do not expose the local listener or use it for real accounts. The public home and schedule plus separate denied staff/attendee shells are a responsive development preview; protected staff and attendee routes deny access until authoritative secure session integration exists. No third-party CMS, app framework, payment engine, attendee DB or staff DB. OS TLS and Python standard-library HTTP server are documented transitional runtime capabilities; production replacement/hardening requires owner-approved deployment requirements.
+Serve prints its assigned literal loopback address and port. For local HTTPS provide both `--cert /path/to/test-cert.pem --key /path/to/test-key.pem`. Do not expose the local listener or use it for real accounts. Public home and schedule are a responsive development preview. Protected routes deny unauthenticated access; the explicit isolated developer stack and actual verified test-session flows enable Staff and attendee functions without a production sign-in, real data or live credentials. Production issuer integration and deployment remain separate gates. No third-party CMS, app framework, payment engine, attendee DB or staff DB. OS TLS and Python standard-library HTTP server are documented transitional runtime capabilities; production replacement/hardening requires owner-approved deployment requirements.
 
 - [Build and scope](docs/BUILD_SCOPE_PLAN.md)
 - [Transaction 001 evidence and boundaries](docs/transactions/001-WEBSITE_SCAFFOLD.md)
