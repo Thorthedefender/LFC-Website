@@ -1,15 +1,15 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.26 (Transaction 011.16 exact Foundation60 common runtime). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.27 (Transaction 011.17 exact Foundation61 common runtime). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
-Requirements: Python 3.12, isolated Foundation runtime dependencies as required, OpenSSL executable for ephemeral TLS fixture checks. Use the separately verified Foundation dev.60 development candidate from commit `3778ff94afa92e5833d7b89a97939f2959c2dfd1`; exact artifact and evidence hashes are in `src/website/foundation-pin.json`. Do not use a production secret or actual attendee/staff data.
+Requirements: Python 3.12, isolated Foundation runtime dependencies as required, OpenSSL executable for ephemeral TLS fixture checks. Use the separately verified Foundation dev.61 development candidate from commit `63de67653d8ef973398e2a66cf7a8d76d6abf73b`; exact artifact and evidence hashes are in `src/website/foundation-pin.json`. Do not use a production secret or actual attendee/staff data.
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.26.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.26.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.27.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.27.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -55,10 +55,12 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 
 **011.12 — Round 2 public-only test bench, dev.22:** a separate bounded private-LAN HTTPS listener for the published Website presentation. The ordinary diagnostic and protected developer fixture listener remain loopback-only. Requires explicit literal RFC1918 bind, actual peer IP allowlist, exact host/origin, TLS 1.3 and a certificate valid for the literal bench IP, synthetic test runtime, and at most 900 seconds of access. No owner controls, proof files, fixture sign-in, authenticated staff/attendee pages, credentials, API routes or writes can enter this listener. The public renderer uses the current Staff/Registration published projections; only approved public pages/assets are served. No production or physical bench deployment. [011.12 integration and test evidence](docs/transactions/011.12-PUBLIC_TEST_BENCH.md).
 
-**011.13 — Round 2 common runtime:** use Foundation dev.57, exact Staff dev.25 and Reg dev.22 for current test commands. The Website console stays on reviewed 1.1 command scope, independently verifies the exact Staff console 1.2 contract and rejects any unreviewed extension/change; new HR routes remain native Windows-only. Actual full desktop/mobile Chrome workflow and separate public HTTPS bench passed locally. [011.13 evidence](docs/transactions/011.13-CURRENT_HR_COHORT.md). Private physical deployment and final content/branding pending.
+**011.13 — Round 2 common runtime:** use Foundation dev.57, exact Staff dev.25 and Reg dev.22 for historical 011.13 test commands. The Website console stays on reviewed 1.1 command scope, independently verifies the exact Staff console 1.2 contract and rejects any unreviewed extension/change; new HR routes remain native Windows-only. Actual full desktop/mobile Chrome workflow and separate public HTTPS bench passed locally. [011.13 evidence](docs/transactions/011.13-CURRENT_HR_COHORT.md). Private physical deployment and final content/branding pending.
 
 - [011.14 exact common runtime and HR isolation](docs/transactions/011.14-IDENTITY_COHORT.md): Foundation58 / Staff26 / Reg23, existing public and protected browser flows unchanged; new native HR identity commands are not exposed to browser sessions.
 
 **011.15 — exact Foundation59/Staff28/Reg24 common runtime:** browser surface remains exact 1.1, explicitly excludes both new attendance commands and previous HR native-only routes. [Evidence](docs/transactions/011.15-ATTENDANCE_ISOLATED_RUNTIME.md).
 
 **011.16 — exact Foundation60/Staff29/Reg25 common runtime:** [Evidence](docs/transactions/011.16-FOUNDATION60_COMMON_RUNTIME.md). Browser console remains 1.1, no native HR or Master bench-check commands.
+
+**011.17 — exact Foundation61/Staff31/Reg26 common runtime:** the Website remains on its reviewed browser console 1.1. All prior native-only HR and the new primary department roster, preview and confirm commands are explicitly excluded; no new protected or public routes. [Evidence](docs/transactions/011.17-FOUNDATION61_COMMON_RUNTIME.md).
