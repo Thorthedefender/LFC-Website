@@ -13,8 +13,8 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"scripts"))
 from demo import check_packages,verified_foundation
 
-def run(candidate,staff,reg,chrome):
-    check_packages(staff,reg)
+def run(candidate,staff,reg,chrome,*,package_check=check_packages):
+    package_check(staff,reg)
     with verified_foundation(candidate) as (_,assets):
         sys.path.insert(0,str(staff.absolute()));sys.path.insert(0,str(reg.absolute()))
         from devstack.stack import stack
