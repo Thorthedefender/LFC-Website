@@ -19,7 +19,7 @@ def _same_contract(archive, name, local, checksum):
 
 def _verify_console_subset(upstream, local):
     """Website retains the exact reviewed 1.1 command scope; HR additions stay native-only."""
-    if upstream.get("version") != "1.3.0" or local.get("version") != "1.1.0":
+    if upstream.get("version") != "1.4.0" or local.get("version") != "1.1.0":
         raise ValueError("Unreviewed console version")
     expected = {
         "hr-personnel-label": ["membership_id", "revision", "display_name"],
@@ -30,6 +30,8 @@ def _verify_console_subset(upstream, local):
         "hr-invite-approve": ["request_id","review"],
         "hr-invite-issue": ["request_id","review"],
         "hr-offboard": ["membership_id","review"],
+        "hr-attendance-roster": ["shift_id"],
+        "hr-attendance-transition": ["shift_id","membership_id","review","target"],
     }
     projected = dict(upstream)
     commands = dict(projected["commands"])
