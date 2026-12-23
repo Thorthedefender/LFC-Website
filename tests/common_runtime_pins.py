@@ -16,7 +16,7 @@ def run(staff, reg):
         upstream = json.loads(archive.read("staff_system/console/console-v1.json"))
     local = json.loads((PINS / "staff-console-v1.json").read_text())
     _verify_console_subset(upstream, local)
-    assert not {"hr-personnel-label", "hr-roster", "hr-shift-review"} & local["commands"].keys()
+    assert not {"hr-personnel-label", "hr-roster", "hr-shift-review", "hr-identity-roster", "hr-invite-request", "hr-invite-approve", "hr-invite-issue", "hr-offboard"} & local["commands"].keys()
     for change in ("unreviewed", "changed", "missing"):
         modified = deepcopy(upstream)
         if change == "unreviewed":
@@ -24,7 +24,7 @@ def run(staff, reg):
         elif change == "changed":
             modified["commands"]["finance"] = ["unexpected"]
         else:
-            modified["commands"].pop("hr-roster")
+            modified["commands"].pop("hr-identity-roster")
         with TestCase().assertRaises(ValueError):
             _verify_console_subset(modified, local)
     with TemporaryDirectory() as root:
