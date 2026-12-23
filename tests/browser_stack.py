@@ -113,6 +113,17 @@ def run(candidate,staff,reg,chrome):
                 page.get_by_role("button",name="Confirm exact operation").click()
                 assert page.get_by_text("cancelled",exact=True).is_visible()
                 assert page.locator("#vendor-cancel-application").count()==0
+                assert page.goto(origin+"/staff/console/shifts").status==200;layout(page)
+                assert page.get_by_text("Test registration shift",exact=False).count()>0
+                page.locator("#shift-apply-shift").select_option(index=0)
+                page.get_by_role("button",name="Review shift request",exact=True).click()
+                assert page.get_by_role("heading",name="Review exact request selected shift").is_visible()
+                page.get_by_role("button",name="Confirm exact shift operation").click();assert page.get_by_text("pending",exact=True).is_visible()
+                page.locator("#shift-assign-shift").select_option(index=0)
+                page.locator("#shift-assign-member").select_option(index=0)
+                page.get_by_role("button",name="Review member assignment").click()
+                assert page.get_by_role("heading",name="Review exact assign selected member").is_visible()
+                page.get_by_role("button",name="Confirm exact shift operation").click();assert page.get_by_text("assigned",exact=True).is_visible()
                 assert page.goto(origin+"/staff/operations").status==200;layout(page)
                 assert page.get_by_text("Synthetic registration preparation",exact=True).count()>0
                 for label,target in (("Review start task","in-progress"),("Review complete task","completed")):
@@ -123,6 +134,6 @@ def run(candidate,staff,reg,chrome):
                     layout(page)
                 assert page.get_by_role("button",name="Review complete task").count()==0
                 assert page.goto(origin+"/attendee").status==403;c.close()
-                print("Actual Chrome desktop/mobile, keyboard skip focus, real attendee form checkout/receipt/badge, Staff finance, duplicate check-in, reviewed badge replacement QR and unchanged admission, typed program/vendor review and actual cancellation, reviewed workboard start/complete, and realm isolation passed.")
+                print("Actual Chrome desktop/mobile, keyboard skip focus, real attendee form checkout/receipt/badge, Staff finance, duplicate check-in, reviewed badge replacement QR and unchanged admission, typed program/vendor review and actual cancellation, reviewed shift request/member assignment, workboard start/complete, and realm isolation passed.")
             finally:browser.close()
 if __name__=="__main__":run(*(Path(s) for s in sys.argv[1:]))

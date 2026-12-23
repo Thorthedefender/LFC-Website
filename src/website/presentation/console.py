@@ -4,6 +4,7 @@ from .pages import layout
 from .registration import hidden
 from .desk import desk_panel
 from .program import panel as program_panel
+from .shifts import panel as shift_panel,outcome as shift_outcome
 
 # Commands are selected by vetted UI definitions; owning provider independently authorizes each.
 SECTIONS={
@@ -26,9 +27,7 @@ FORMS={
               ("invite-issue","staff.membership.grant",("request_id",),"Issue test invitation"),
               ("offboard","staff.membership.revoke",("membership_id",),"Offboard scoped member")],
  "shifts":[("shift-create","staff.shift.manage",("shift_id","department","name","starts","ends","capacity"),"Create shift"),
-           ("shift-assign","staff.shift.manage",("shift","member"),"Assign shift"),
-           ("shift-apply","staff.shift.read",("shift",),"Apply for shift"),
-           ("shift-review","staff.shift.manage",("request_id","approve"),"Review shift request")],
+           ("shift-review","staff.shift.manage",("request_id","approve"),"Review known shift request by reference")],
  "program":[("room-create","staff.program.manage",("room_id","name","capacity"),"Create room")],
  "vendors":[("vendor-pool","staff.vendor.manage",("pool","name","capacity","fee"),"Create booth pool")],
  "safety":[("incident-report","",("incident","severity","summary","detail"),"Submit restricted synthetic report"),
@@ -63,15 +62,18 @@ def safe_value(value,depth=0):
     return "<span>"+escape(str(value))+"</span>"
 
 
-def console_page(session,context,section=None,result=None,desk_result=None,program_view=None,program_now=0):
+def console_page(session,context,section=None,result=None,desk_result=None,program_view=None,program_now=0,shift_view=None):
     hints=set(context["scope_hints"])
     nav="<nav aria-label=\"Staff console\"><ul>"+''.join('<li><a href="/staff/console/'+s+'">'+escape(s.title())+"</a></li>" for s in SECTIONS if _allowed(s,hints))+"</ul></nav>"
     content='<p>Event: '+escape(context["event_label"])+' · Role: '+escape(context["role"])+'</p>'+nav
     if section is not None:
         if section not in SECTIONS or not _allowed(section,hints):raise ValueError("SECTION_DENIED")
         if section=="desk":content+=desk_panel(session,context,desk_result)
+        if section=="shifts":content+=shift_panel(session,context,shift_view,program_now)
         if section in ("program","vendors") and session.program is not None and session.program.actor==context["actor_id"] and context["staff_mfa"] is True:content+=program_panel(session,section,program_view,program_now)
-        if result is not None:content+='<section aria-label="Authoritative result">'+safe_value(result)+'</section>'
+        if result is not None:
+            typed=shift_outcome(result) if section=="shifts" else None
+            content+=typed if typed is not None else '<section aria-label="Authoritative result">'+safe_value(result)+'</section>'
         for command,permission,fields,label in FORMS[section]:
             if permission and permission not in hints:continue
             content+='<form method="post" action="/staff/console/'+section+'">'+hidden("csrf",session.csrf)+hidden("command",command)
