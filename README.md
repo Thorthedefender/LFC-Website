@@ -1,6 +1,6 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.32 (Transaction 011.22 explicit synthetic local attendee account forms; exact F65/Staff33/Reg29 common runtime and editorial freshness remain enforced). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.33 ([Transaction 011.23](docs/transactions/011.23-STAFF36_REG30_COMMON_RUNTIME.md), exact F65/Staff36/Reg30 common runtime; explicit synthetic attendee forms and editorial freshness remain enforced). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
@@ -8,8 +8,8 @@ Requirements: Python 3.12, isolated Foundation runtime dependencies as required,
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.32.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.32.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.33.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.33.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -74,3 +74,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 **011.21 — responsive account and operation forms:** [Evidence](docs/transactions/011.21-RESPONSIVE_ACCOUNT_FORMS.md). Named account-access navigation, consistent touch-size controls and stacked mobile forms, measured in actual protected Chromium with unchanged owning runtime pins and access boundaries. No production or Actions.
 
 **011.22 — synthetic LFC-owned attendee account forms:** [Evidence and launch command](docs/transactions/011.22-LOCAL_ATTENDEE_ACCOUNT_FORMS.md). Private Reg29 HTTPS signup/login/password change/logout, verified browser cookie/CSRF, returning profile and revoked-session handling. Explicit opt-in tester mode; normal public/protected and Staff scope unchanged. No real credential issuer, remote deployment or Actions.
+
+**011.23 — exact Staff36/Reg30 common runtime:** [Evidence and compatibility boundary](docs/transactions/011.23-STAFF36_REG30_COMMON_RUNTIME.md). Actual protected/public desktop/mobile and local attendee account tests; Staff local browser login and signed host update remain pending.
