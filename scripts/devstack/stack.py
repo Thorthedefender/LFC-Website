@@ -43,7 +43,7 @@ from .http import FixtureHandler,FixtureLogin
 
 def url(s):return f"https://127.0.0.1:{s.server_port}"
 @contextmanager
-def stack(assets, *, public_bench=False):
+def stack(assets, *, public_bench=False, local_accounts=False):
     with tempfile.TemporaryDirectory(prefix="lfc-demo-") as directory, ExitStack() as cleanup:
         root=Path(directory);f=Fixture(root)
         cert,key=root/"cert.pem",root/"key.pem"
@@ -68,10 +68,23 @@ def stack(assets, *, public_bench=False):
         operations=serve(LogisticsServer(LogisticsProvider(f.staff_root,f.st,f.si,profile="test",clock=f.clock),tls,profile="test"))
         public=serve(PublicProgramServer(PublicProgramProvider(f.staff_root,profile="test"),tls,profile="test"))
         grants=serve(WebsiteGrantServer(WebsiteGrantProvider(f.staff_root,f.st,f.si,profile="test",clock=f.clock),tls,profile="test"))
-        registration=serve(RegistrationServer(RegistrationProvider(f.reg_root,f.attendee_trust,f,staff_client,profile="test",clock=f.clock,rail=rail,settlement_key=signing.public_key().public_bytes_raw(),badge_credential=credential),tls,profile="test"))
-        portal=serve(PortalServer(PortalProvider(f.reg_root,f.attendee_trust,f,profile="test",clock=f.clock),tls,profile="test"))
+        credential_client=None
+        attendee_trust,attendee_introspector=f.attendee_trust,f
+        if local_accounts:
+            from reg_system.identity.local_credentials import LocalAttendeeCredentials,OwningStoreIntrospector
+            from reg_system.identity.local_server import LocalCredentialProvider,LocalCredentialServer
+            from website.integration.local_credentials import LocalCredentialClient
+            from website.integration.local_login import LocalAttendeeLogin
+            with LocalStore(StoreConfig(f.reg_root,"LFC-Reg-System","test")) as store:
+                attendee_trust=LocalAttendeeCredentials(store,clock=f.clock).trust("website-attendee")
+            attendee_introspector=OwningStoreIntrospector(f.reg_root,"website-attendee",clock=f.clock)
+            credential_server=serve(LocalCredentialServer(LocalCredentialProvider(f.reg_root,profile="test",clock=f.clock),tls,profile="test"))
+            credential_client=LocalCredentialClient(url(credential_server),client_tls,profile="test")
+        registration=serve(RegistrationServer(RegistrationProvider(f.reg_root,attendee_trust,attendee_introspector,staff_client,profile="test",clock=f.clock,rail=rail,settlement_key=signing.public_key().public_bytes_raw(),badge_credential=credential),tls,profile="test"))
+        portal=serve(PortalServer(PortalProvider(f.reg_root,attendee_trust,attendee_introspector,profile="test",clock=f.clock),tls,profile="test"))
         reg=RegistrationClient(url(registration),url(portal),client_tls,profile="test",scope=f.web_scope)
-        attendees=AttendeeSessions(reg,profile="test",clock=f.clock)
+        attendees=AttendeeSessions(reg,profile="test",clock=f.clock,credentials=credential_client)
+        local_login=LocalAttendeeLogin(attendees,credential_client,profile="test") if local_accounts else None
         staff=StaffSessions(StaffOperationsClient(url(operations),client_tls,profile="test"),profile="test",clock=f.clock,console=ConsoleClient(url(gateway),client_tls,profile="test"))
         auth=EditorialAuthority(f.wt,f.wi,StaffGrantClient(url(grants),client_tls,profile="test"),clock=f.clock)
         with LocalStore(StoreConfig(f.web_root,"LFC-Website","test")) as store:
@@ -80,9 +93,9 @@ def stack(assets, *, public_bench=False):
             assert ed.publish(*f.roles["publisher"],f.web_scope,page,1,published=True)=="published"
         runtime=WebsiteRuntime(Config(profile="test"));runtime.start();cleanup.callback(runtime.stop)
         web=LocalServer(0,runtime,tls,assets,f.web_root,staff_public=PublicStaffClient(url(public),client_tls,profile="test",scopes=(f.web_scope,)),
-            staff_sessions=staff,registration=reg,attendee_sessions=attendees,editorial_browser=EditorialBrowser(f.web_root,auth,profile="test"))
+            staff_sessions=staff,registration=reg,attendee_sessions=attendees,editorial_browser=EditorialBrowser(f.web_root,auth,profile="test"),attendee_login=local_login)
         web.RequestHandlerClass=FixtureHandler
-        web.fixture_login=FixtureLogin({"attendee":lambda:("/attendee",attendees.cookie(attendees.open(f.attendee_token()))),
+        web.fixture_login=FixtureLogin({**({} if local_accounts else {"attendee":lambda:("/attendee",attendees.cookie(attendees.open(f.attendee_token())))}),
             "staff":lambda:("/staff",staff.cookie(staff.open(f.staff_tokens[0],f.web_scope,f.reg_tokens[0]))),
             **{role:(lambda r=role:("/staff/editorial",staff.cookie(staff.open(f.roles[r][0],f.web_scope,website_token=f.roles[r][1])))) for role in f.roles}})
         serve(web)

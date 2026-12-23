@@ -25,7 +25,7 @@ def catalog_page(view):
                   status="Current provider availability")
 
 
-def account_page(session,history,catalog,profile_view,*,notice=None):
+def account_page(session,history,catalog,profile_view,*,notice=None,local_credentials=False):
     csrf=session.csrf
     profile=profile_view.get("profile");consents=profile_view.get("consents",[])
     if profile is None:
@@ -69,7 +69,9 @@ def account_page(session,history,catalog,profile_view,*,notice=None):
         if row["order_id"]==session.order_id and row["state"]=="confirmed":
             for hold in session.hold_ids:
                 body+=form("badge",csrf,hidden("hold_id",hold),"Request test badge")
-    body+='</section>'+form("logout",csrf,"","Sign out")
+    body+='</section>'
+    if local_credentials:body+='<section><h2>Account security</h2><p><a href="/attendee/password">Change test passphrase</a></p></section>'
+    body+=form("logout",csrf,"","Sign out")
     return layout("/attendee","Attendee account",body,realm="attendee",status=notice or "Verified test session; no real payments")
 
 

@@ -80,14 +80,18 @@ def main():
     p=ArgumentParser(description=__doc__)
     p.add_argument("--candidate",required=True,type=Path);p.add_argument("--staff",required=True,type=Path);p.add_argument("--reg",required=True,type=Path)
     p.add_argument("--serve",action="store_true",help="Explicit local interactive fixture, no real data")
-    a=p.parse_args();check_common(a.staff,a.reg)
+    p.add_argument("--local-accounts",action="store_true",help="Explicit private synthetic attendee signup/login instead of attendee fixture code")
+    a=p.parse_args()
+    if a.local_accounts and not a.serve:p.error("--local-accounts requires --serve; use the dedicated local account browser test for validation")
+    check_common(a.staff,a.reg)
     with verified_foundation(a.candidate) as (_,assets):
         sys.path.insert(0,str(a.staff.absolute()));sys.path.insert(0,str(a.reg.absolute()))
         from devstack.stack import stack
-        with stack(assets) as demo:
+        with stack(assets,local_accounts=a.local_accounts) as demo:
             if not a.serve:verify(demo);return
             print("SYNTHETIC ONLY; certificate and codes are temporary, valid for this local launch.",flush=True)
             print("Public URL:",demo["url"],"Fixture sign-in:",demo["url"]+"/__fixture/signin",flush=True)
+            if a.local_accounts:print("Synthetic attendee sign-in:",demo["url"]+"/attendee/signin","Create account:",demo["url"]+"/attendee/create",flush=True)
             print("Public CA for explicit test client:",demo["ca"],flush=True)
             for role,code in demo["codes"].items():print(role,code,flush=True)
             print("Windows fixture configuration:",demo["windows_config"],flush=True)
