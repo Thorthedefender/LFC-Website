@@ -12,6 +12,7 @@ from staff_system.identity.directory import ADMIN_ACTIONS
 from staff_system.program import Programs
 from staff_system.vendors import Vendors
 from staff_system.logistics.workboard import Workboard
+from staff_system.operations.shifts import Shifts
 from reg_system.domain import RegRepository,EventScope as RegScope,migrate as reg_migrate
 from reg_system.catalog import CatalogAdmin,CatalogStaffDirectory
 from website.editorial.authority import Scope
@@ -51,6 +52,7 @@ class Fixture:
                 assert inv.accept(invitation.secret,s)=="accepted";self.roles[role]=(secret(s),secret(w))
             p=Programs(auth);room,app,item=new_id(),new_id(),new_id()
             a,b=(t.reveal_text() for t in self.staff_tokens)
+            assert Shifts(auth).create(a,self.staff_scope,new_id(),self.department,"Test registration shift","2027-01-15T09:00:00.000Z","2027-01-15T11:00:00.000Z",4)=="created"
             assert Workboard(auth).create_task(a,self.staff_scope,new_id(),self.department,self.members[0],"Synthetic registration preparation")=="assigned"
             assert p.room(a,self.staff_scope,room,"Main Hall",100)=="created"
             assert p.apply(b,self.staff_scope,app,"Welcome to LFC","Synthetic public session",60)=="pending"

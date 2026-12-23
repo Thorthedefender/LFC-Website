@@ -1,6 +1,7 @@
 """Local-only diagnostic/landing server; no authenticated input yet."""
 from .integration.workboard import invoke as invoke_workboard
 from .integration.staff import TaskConflict
+from .integration.shift_workspace import view as shift_view,invoke as invoke_shift,COMMANDS as SHIFT_COMMANDS
 from http.server import HTTPServer,BaseHTTPRequestHandler
 import json
 from lfc_foundation.security import TlsServerPolicy
@@ -144,8 +145,10 @@ class Handler(BaseHTTPRequestHandler):
                     context=console.session(session.token,session.scope)
                     if section is not None and (section not in SECTIONS or not _allowed(section,set(context["scope_hints"]))):
                         return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
-                    result=None;management=None
-                    if section in ("program","vendors"):
+                    result=None;management=None;shift=None
+                    if section=="shifts" and "staff.shift.read" in context["scope_hints"]:
+                        shift=shift_view(console,session,context)
+                    elif section in ("program","vendors"):
                         management=program_view(console,session,section)
                     elif section is not None:
                         permission,commands=SECTIONS[section]
@@ -156,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
                                 from lfc_foundation.values import new_id
                                 result=console.call(session.token,session.scope,"desk",{"action":"privacy-queue","resource":session.scope.event_id,"body":{},"operation_id":new_id()},session.reg_token)
                             else:result=console.call(session.token,session.scope,command,body,session.reg_token)
-                    return self.respond(200,console_page(session,context,section,result,program_view=management,program_now=int(self.server.staff_sessions.clock())),"text/html; charset=utf-8")
+                    return self.respond(200,console_page(session,context,section,result,program_view=management,program_now=int(self.server.staff_sessions.clock()),shift_view=shift),"text/html; charset=utf-8")
                 result=self.server.staff_sessions.client.dashboard(session.token,session.scope)
                 context=console.session(session.token,session.scope) if console is not None else None
                 return self.respond(200,staff_dashboard(result,session,context,int(self.server.staff_sessions.clock())),"text/html; charset=utf-8")
@@ -320,6 +323,10 @@ class Handler(BaseHTTPRequestHandler):
                 current,notice=invoke_workboard(self.server.staff_sessions.client,session,context,fields,self.server.staff_sessions.clock)
                 return self.respond(200,staff_dashboard(current,session,context,int(self.server.staff_sessions.clock()),notice),"text/html; charset=utf-8")
             if section not in SECTIONS or not _allowed(section,set(context["scope_hints"])):return self._json(403,{"code":"DENIED"})
+            if section=="shifts" and fields.get("command") in SHIFT_COMMANDS:
+                if self.command!="POST" or len(self.headers.get_all("Origin",[]))!=1:return self._json(405,{"code":"METHOD_DENIED"})
+                current,result=invoke_shift(console,session,context,fields,self.server.staff_sessions.clock)
+                return self.respond(200,console_page(session,context,section,result,program_now=int(self.server.staff_sessions.clock()),shift_view=current),"text/html; charset=utf-8")
             if section=="desk" and fields.get("command") in DESK_COMMANDS:
                 outcome=invoke_desk(console,session,context,fields,self.server.staff_sessions.clock)
                 return self.respond(200,console_page(session,context,section,desk_result=outcome),"text/html; charset=utf-8")
@@ -328,13 +335,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,console_page(session,context,section,result,program_view=current,program_now=int(self.server.staff_sessions.clock())),"text/html; charset=utf-8")
             result=invoke_form(console,session,section,fields)
             management=program_view(console,session,section) if section in ("program","vendors") else None
-            return self.respond(200,console_page(session,context,section,result,program_view=management,program_now=int(self.server.staff_sessions.clock())),"text/html; charset=utf-8")
+            shift=shift_view(console,session,context) if section=="shifts" and "staff.shift.read" in context["scope_hints"] else None
+            return self.respond(200,console_page(session,context,section,result,program_view=management,program_now=int(self.server.staff_sessions.clock()),shift_view=shift),"text/html; charset=utf-8")
         except ConsoleDenied:return self._json(403,{"code":"DENIED"})
         except ValueError:return self._json(400,{"code":"INVALID_FORM"})
         except TaskConflict:return self.respond(409,layout("/staff","Current task changed",'<p>The reviewed task is no longer current. No transition confirmed. <a href="/staff/operations">Refresh the workboard</a> and review again.</p>',realm="staff"),"text/html; charset=utf-8")
         except DeskUnavailable:return self.respond(503,layout("/staff","Exact desk result unavailable","<p>No success inferred. Return to the <a href=\"/staff/console/desk\">registration desk</a> to retry the exact saved replacement.</p>",realm="staff"),"text/html; charset=utf-8")
         except Exception:
             if section=="operations":return self.respond(503,layout("/staff","Owning task result unavailable",'<p>No success inferred. <a href="/staff/operations">Refresh current owning workboard</a> before a new task review.</p>',realm="staff"),"text/html; charset=utf-8")
+            if section=="shifts":return self.respond(503,layout("/staff","Owning shift result unavailable",'<p>No success inferred. <a href="/staff/console/shifts">Refresh current shift workspace</a> before another review.</p>',realm="staff"),"text/html; charset=utf-8")
             if section in ("program","vendors"):return self.respond(503,layout("/staff","Owning result unavailable",'<p>No success inferred. Return to the <a href="/staff/console/'+section+'">owning workspace</a> and refresh current state before attempting another action.</p>',realm="staff"),"text/html; charset=utf-8")
             return self.respond(503,layout("/staff","Operation unavailable","<p>Check the current owning provider state before retrying. For registration replacement, return to the <a href=\"/staff/console/desk\">desk</a> and resume exact operation IDs.</p>",realm="staff"),"text/html; charset=utf-8")
 

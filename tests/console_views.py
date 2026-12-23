@@ -43,6 +43,7 @@ def run(candidate,staff_package,reg_package):
         from staff_system.integration.desk_client import RegDeskClient
         from staff_system.logistics.provider import LogisticsProvider
         from staff_system.logistics.workboard import Workboard
+        from staff_system.operations.shifts import Shifts
         from staff_system.program import Programs
         from staff_system.vendors import Vendors
         from staff_system.logistics.server import LogisticsServer
@@ -94,6 +95,7 @@ def run(candidate,staff_package,reg_package):
                         reg_tokens=[SecretValue(reg_issuer.issue(s," ".join(reg_actions)).access.encode()) for s in subjects]
                         room,panel,vendor_pool,vendor_app=(new_id() for _ in range(4))
                         admin,applicant=(t.reveal_text() for t in staff_tokens)
+                        shift=new_id();assert Shifts(authority).create(admin,scope,shift,dept,"Synthetic reviewed shift","2027-01-15T09:00:00.000Z","2027-01-15T11:00:00.000Z",4)=="created"
                         task=new_id();assert Workboard(authority).create_task(admin,scope,task,dept,members[0],"Synthetic browser task")=="assigned"
                         pg=Programs(authority);vd=Vendors(authority)
                         assert pg.room(admin,scope,room,"Synthetic browser room",30)=="created"
@@ -283,6 +285,32 @@ def run(candidate,staff_package,reg_package):
                                                             finally:opclient.advance=original_advance
                                                             self.assertEqual(request(op,cookie,{**confirm,"reference":task_ref})[0],400)
                                                             self.assertIn(b"completed",request(op,cookie)[1])
+                                                            # Current typed shift selection: invited volunteer owns request; manager exact member assignment.
+                                                            shift_path="/staff/console/shifts"
+                                                            code,html=request(shift_path,low_cookie);self.assertEqual(code,200);self.assertIn(b"Synthetic reviewed shift",html)
+                                                            self.assertNotIn(b"Review member assignment",html)
+                                                            sc=CSRF(html).token
+                                                            request_form={"csrf":sc,"command":"shift-review-target","action":"shift-apply","shift":shift}
+                                                            self.assertEqual(request(shift_path,low_cookie,{"csrf":sc,"command":"shift-apply","shift":shift})[0],400)
+                                                            self.assertEqual(request(shift_path,low_cookie,{**request_form,"shift":new_id()})[0],400)
+                                                            status,html=request(shift_path,low_cookie,request_form);self.assertEqual(status,200)
+                                                            shift_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            exact={"csrf":sc,"command":"shift-confirm-target","reference":shift_ref}
+                                                            other=request(shift_path,cookie)[1]
+                                                            self.assertEqual(request(shift_path,cookie,{**exact,"csrf":CSRF(other).token})[0],400)
+                                                            status,html=request(shift_path,low_cookie,exact);self.assertEqual(status,200);self.assertIn(b"pending",html)
+                                                            self.assertEqual(request(shift_path,low_cookie,exact)[0],400)
+                                                            status,html=request(shift_path,cookie);self.assertEqual(status,200)
+                                                            mc=CSRF(html).token
+                                                            assign_form={"csrf":mc,"command":"shift-review-target","action":"shift-assign","shift":shift,"member":members[1]}
+                                                            self.assertEqual(request(shift_path,cookie,{**assign_form,"member":new_id()})[0],400)
+                                                            status,html=request(shift_path,cookie,assign_form);self.assertEqual(status,200)
+                                                            shift_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            exact={"csrf":mc,"command":"shift-confirm-target","reference":shift_ref}
+                                                            now+=31;self.assertEqual(request(shift_path,cookie,exact)[0],400)
+                                                            status,html=request(shift_path,cookie,assign_form);self.assertEqual(status,200)
+                                                            shift_ref=re.search(rb'name="reference" value="([a-f0-9-]{36})"',html).group(1).decode()
+                                                            status,html=request(shift_path,cookie,{**exact,"reference":shift_ref});self.assertEqual(status,200);self.assertIn(b"assigned",html)
                                                             # Program and vendor target choice, review, expiry and exact owning transitions.
                                                             pgpath="/staff/console/program";vpath="/staff/console/vendors"
                                                             self.assertEqual(request(pgpath,low_cookie)[0],403)
