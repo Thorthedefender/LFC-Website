@@ -31,6 +31,7 @@ from .integration.staff import PublicStaffClient
 from .integration.staff_sessions import StaffSessions
 from .integration.attendee_sessions import AttendeeSessions,COOKIE as ATTENDEE_COOKIE
 from .integration.attendee_workflow import dispatch
+from .integration.local_login import LocalAttendeeLogin,ROUTES as LOCAL_LOGIN_ROUTES
 from .integration.registration import RegistrationClient
 from .presentation.registration import catalog_page,account_page,receipt_page,badge_page
 import re
@@ -46,7 +47,7 @@ def layout_unavailable_registration():
 
 
 class LocalServer(HTTPServer):
-    def __init__(self,port,runtime,tls=None,assets=None,store_root=None,*,staff_public=None,staff_sessions=None,registration=None,attendee_sessions=None,editorial_browser=None):
+    def __init__(self,port,runtime,tls=None,assets=None,store_root=None,*,staff_public=None,staff_sessions=None,registration=None,attendee_sessions=None,editorial_browser=None,attendee_login=None):
         self.runtime=runtime
         self.store_root=store_root
         if staff_public is not None and type(staff_public) is not PublicStaffClient:raise ValueError("STAFF_PUBLIC_REQUIRED")
@@ -57,6 +58,9 @@ class LocalServer(HTTPServer):
         if attendee_sessions is not None and (type(attendee_sessions) is not AttendeeSessions or tls is None or attendee_sessions.client is not registration):
             raise ValueError("TLS_ATTENDEE_SESSION_REQUIRED")
         self.registration,self.attendee_sessions=registration,attendee_sessions
+        if attendee_login is not None and (type(attendee_login) is not LocalAttendeeLogin or tls is None or attendee_login.sessions is not attendee_sessions):
+            raise ValueError("EXPLICIT_TEST_LOCAL_LOGIN_REQUIRED")
+        self.attendee_login=attendee_login
         if editorial_browser is not None and (type(editorial_browser) is not EditorialBrowser or tls is None):raise ValueError("EDITORIAL_TLS_REQUIRED")
         self.editorial_browser=editorial_browser
         self.assets = {"/assets/theme.css": (files("website.presentation").joinpath("theme.css").read_bytes(),"text/css; charset=utf-8"),
@@ -120,14 +124,20 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(code,json.dumps(data,separators=(",",":"),sort_keys=True,ensure_ascii=False).encode(),"application/json")
 
     def do_GET(self):
+        login=self.server.attendee_login
+        if login is not None and self.path in LOCAL_LOGIN_ROUTES:return login.get(self)
         if self.headers.get("Authorization") is not None:
             return self._json(400,{"code":"CREDENTIALS_NOT_ACCEPTED"})
         cookie=self.headers.get("Cookie")
+        if login is not None and self.path=="/attendee" and cookie is None:
+            return login.redirect(self,"/attendee/signin") if login._local(self) else self._json(403,{"code":"DENIED"})
         if cookie is not None and (self.path=="/attendee" or self.path.startswith("/attendee/")):
             if not self.server.secure or self.server.attendee_sessions is None or len(self.headers.get_all("Cookie",[]))!=1:
                 return self._json(403,{"code":"DENIED"})
             session=self.server.attendee_sessions.get(cookie)
-            if session is None:return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
+            if session is None:
+                if login is not None and login._local(self):return login.redirect(self,"/attendee/signin",clear=True)
+                return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
             try:
                 if self.path=="/attendee":page=self.attendee_page(session)
                 else:
@@ -137,7 +147,13 @@ class Handler(BaseHTTPRequestHandler):
                     lines=self.server.registration.command(session.token,"order-lines",session.bind({"order_id":match.group(1)}))
                     page=receipt_page(value,lines,session)
                 return self.respond(200,page,"text/html; charset=utf-8")
-            except Exception:return self.respond(503,restricted_page(self.path),"text/html; charset=utf-8")
+            except Exception:
+                # Owning access may have expired or been revoked on another
+                # device. Never loop a stale local cookie back into login.
+                if login is not None and login._local(self):
+                    self.server.attendee_sessions.drop(cookie)
+                    return login.redirect(self,"/attendee/signin",clear=True)
+                return self.respond(503,restricted_page(self.path),"text/html; charset=utf-8")
         if cookie is not None:
             if (not self.server.secure or self.server.staff_sessions is None or (self.path not in ("/staff","/staff/operations","/staff/console","/staff/editorial") and not self.path.startswith("/staff/console/"))
                 or len(self.headers.get_all("Cookie",[]))!=1):
@@ -309,7 +325,7 @@ class Handler(BaseHTTPRequestHandler):
             catalog=self.server.registration.catalog()
             profile=self.server.registration.command(session.token,"profile-current",session.bind())
             if profile.get("profile"):session.profile_id=profile["profile"]["attendee_id"]
-            return account_page(session,history,catalog,profile,notice=notice)
+            return account_page(session,history,catalog,profile,notice=notice,local_credentials=self.server.attendee_login is not None)
 
     def staff_post(self,section):
         if (not self.server.secure or self.server.staff_sessions is None or self.server.staff_sessions.console is None
@@ -402,6 +418,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:return self._json(503,{"code":"UNAVAILABLE"})
 
     def do_POST(self):
+        if self.server.attendee_login is not None and self.path in LOCAL_LOGIN_ROUTES:return self.server.attendee_login.post(self)
         if self.path in ("/staff/editorial","/staff/media-upload"):return self.editor_post()
         if self.path=="/staff/logout":
             if (not self.server.secure or self.server.staff_sessions is None or len(self.headers.get_all("Cookie",[]))!=1
@@ -448,6 +465,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:return self.respond(503,layout("/attendee","Request outcome unavailable","<p>Do not assume the transaction succeeded. Reload your Registration history before retrying.</p>",realm="attendee"),"text/html; charset=utf-8")
         if route.group(1)=="logout":
             self.server.attendee_sessions.close(cookie,session)
+            if self.server.attendee_login is not None:return self.server.attendee_login.redirect(self,"/attendee/signin",clear=True)
             return self.respond(200,restricted_page("/attendee"),"text/html; charset=utf-8",clear_attendee=True)
         try:
             page=badge_page(result) if route.group(1) in ("badge","order-badge") else self.attendee_page(session,result)

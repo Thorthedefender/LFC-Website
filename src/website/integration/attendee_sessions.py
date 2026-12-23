@@ -7,6 +7,7 @@ import secrets,re
 from lfc_foundation.security import SecretValue
 from lfc_foundation.values import new_id
 from .registration import RegistrationClient
+from .local_credentials import LocalCredentialClient
 
 COOKIE="lfc_attendee_session"
 
@@ -30,8 +31,10 @@ class AttendeeSession:
 
 
 class AttendeeSessions:
-    def __init__(self,client:RegistrationClient,*,profile,clock=time):
+    def __init__(self,client:RegistrationClient,*,profile,clock=time,credentials=None):
         if profile!="test" or type(client) is not RegistrationClient:raise ValueError("TEST_ATTENDEE_SESSION_REQUIRED")
+        if credentials is not None and type(credentials) is not LocalCredentialClient:raise ValueError("TEST_LOCAL_CREDENTIALS_REQUIRED")
+        self.credentials=credentials
         self.client,self.clock=client,clock;self._entries={};self._lock=RLock()
 
     def open(self,token):
@@ -64,9 +67,16 @@ class AttendeeSessions:
                 self._entries.pop(key,None);return None
             return session
 
-    def close(self,cookie,session):
+    def drop(self,cookie):
+        if type(cookie) is not str or not re.fullmatch(COOKIE+r"=[A-Za-z0-9_-]{43}",cookie):return
         key=sha256(cookie.split("=",1)[1].encode()).hexdigest()
-        # Local revocation remains effective even if upstream close is unavailable.
         with self._lock:self._entries.pop(key,None)
+
+    def close(self,cookie,session):
+        # Local revocation remains effective even if upstream close is unavailable.
+        self.drop(cookie)
         try:self.client.command(session.token,"session-close",session.bind())
         except Exception:pass
+        if self.credentials is not None:
+            try:self.credentials.logout(session.token)
+            except Exception:pass
