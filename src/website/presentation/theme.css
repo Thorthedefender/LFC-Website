@@ -49,7 +49,10 @@ footer { border-top: 1px solid var(--border); padding: 1.5rem clamp(1rem, 5vw, 4
 
 form { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .75rem 0; }
 label { font-weight: 650; }
-input { font: inherit; border: 1px solid var(--muted); border-radius: .3rem; padding: .5rem; min-width: 0; max-width: 100%; }
+input:not([type="hidden"]), select, textarea { font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--muted); border-radius: .4rem; padding: .55rem .7rem; min-width: 0; max-width: 100%; min-height: 2.75rem; }
+textarea { resize: vertical; min-height: 6rem; }
+form label { overflow-wrap: anywhere; }
+form .button { justify-content: center; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
 button { font: inherit; border: 1px solid var(--accent-dark); cursor: pointer; }
 code { overflow-wrap: anywhere; }
 
@@ -58,3 +61,16 @@ figure img { display: block; max-width: 100%; height: auto; }
 figcaption { margin-top: .5rem; overflow-wrap: anywhere; }
 
 .badge-qr { display:block; max-width:100%; height:auto; background:#fff; margin:1rem 0; }
+
+
+/* Keep account/operation forms readable and touch-friendly at narrow widths. */
+@media (max-width: 36rem) {
+  .account-links { gap: .5rem 1rem; padding-top: .35rem; border-top: 1px solid var(--border); }
+  .account-links a { border: 1px solid var(--border); border-radius: .5rem; padding-inline: .75rem; }
+  form { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: .5rem; }
+  form input:not([type="hidden"]), form select, form textarea, form .button {
+    width: 100%; min-width: 0;
+  }
+  form label { margin-top: .25rem; }
+  form .button { margin-top: .25rem; }
+}

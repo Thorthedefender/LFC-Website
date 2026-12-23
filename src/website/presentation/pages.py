@@ -20,7 +20,7 @@ def layout(path, title, content, *, realm="public", status=None):
 <body data-realm="{realm}">
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header"><div class="brand"><a href="/">LFC</a><span>Louisiana Furry Convention</span></div>{nav}
-<div class="account-links"><a href="/attendee">Attendee access</a><a href="/staff">Staff access</a></div></header>
+<nav class="account-links" aria-label="Account access"><a href="/attendee">Attendee access</a><a href="/staff">Staff access</a></nav></header>
 <main id="main" tabindex="-1"><div class="page"><p class="eyebrow">Development preview</p>
 <h1>{escape(title)}</h1>{alert}{content}</div></main>
 <footer><p>Louisiana Furry Convention, LLC · Development preview. Event details and branding pending owner acceptance.</p></footer>
