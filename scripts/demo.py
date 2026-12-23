@@ -13,8 +13,10 @@ import json,ssl,sys
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 from website.bootstrap import verified_foundation
+from devstack.current_packages import check_common
 
 def check_packages(staff,reg):
+    """Historical exact-provider test helper; launcher uses check_common."""
     pin=json.loads((ROOT/"src/website/integration/staff-console-pin.json").read_text())
     if sha256(staff.read_bytes()).hexdigest()!=pin["artifact_sha256"]:raise ValueError("Staff package pin mismatch")
     with ZipFile(staff) as z:
@@ -78,7 +80,7 @@ def main():
     p=ArgumentParser(description=__doc__)
     p.add_argument("--candidate",required=True,type=Path);p.add_argument("--staff",required=True,type=Path);p.add_argument("--reg",required=True,type=Path)
     p.add_argument("--serve",action="store_true",help="Explicit local interactive fixture, no real data")
-    a=p.parse_args();check_packages(a.staff,a.reg)
+    a=p.parse_args();check_common(a.staff,a.reg)
     with verified_foundation(a.candidate) as (_,assets):
         sys.path.insert(0,str(a.staff.absolute()));sys.path.insert(0,str(a.reg.absolute()))
         from devstack.stack import stack

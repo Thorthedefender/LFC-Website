@@ -1,15 +1,15 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.20 (Transaction 011.09 reviewed internal notice management). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.21 (Transaction 011.11 common runtime and exact provider cohort). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
-Requirements: Python 3.12, isolated Foundation runtime dependencies as required, OpenSSL executable for ephemeral TLS fixture checks. Use the separately verified Foundation dev.18 development candidate from commit `b74d6af2f4ac6a5ff63da4d4f31559f3cb74e9c8`; exact artifact and evidence hashes are in `src/website/foundation-pin.json`. Do not use a production secret or actual attendee/staff data.
+Requirements: Python 3.12, isolated Foundation runtime dependencies as required, OpenSSL executable for ephemeral TLS fixture checks. Use the separately verified Foundation dev.55 development candidate from commit `d8ec4f33b3a509ba639722ed7bef63c993f524b7`; exact artifact and evidence hashes are in `src/website/foundation-pin.json`. Do not use a production secret or actual attendee/staff data.
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.20.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.20.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.21.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.21.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -49,4 +49,6 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 
 **011.09 — reviewed internal notice management, dev.20:** authorized current manager can review exact synthetic notice publication (one stable server-created reference) or withdraw a selected current notice. Unknown outcome retains the original ID/content and must reconcile in owning view; no new notice until resolved, and an absent result can only reopen the same exact operation for review. No external message delivery. [011.09 evidence](docs/transactions/011.09-INTERNAL_NOTICE_MANAGEMENT.md).
 
-**011.10 — current R14 browser interoperability:** run `python tests/current_cohort_browser.py /path/to/foundation-dev.18 /path/to/staff-dev.22.pyz /path/to/reg-dev.20.pyz /path/to/chrome` for explicit exact Staff22/Reg20 current cohort test. Independently pins both artifacts and byte-identical consumed legacy desk/offline/portal/registration contracts without changing historical demo default pin. Actual Chrome attendee/staff full synthetic workflow passed. Website20 runtime package unchanged. [011.10 evidence](docs/transactions/011.10-CURRENT_COHORT_BROWSER.md).
+**011.10 — historical R14 browser interoperability (Website20 checkout):** run `python tests/current_cohort_browser.py /path/to/foundation-dev.18 /path/to/staff-dev.22.pyz /path/to/reg-dev.20.pyz /path/to/chrome` for explicit exact Staff22/Reg20 current cohort test. Independently pins both artifacts and byte-identical consumed legacy desk/offline/portal/registration contracts without changing historical demo default pin. Actual Chrome attendee/staff full synthetic workflow passed. Website20 runtime package unchanged. [011.10 evidence](docs/transactions/011.10-CURRENT_COHORT_BROWSER.md).
+
+**011.11 — common development runtime, dev.21:** the Website, Staff dev.23 and Registration dev.21 now use the same exact Foundation dev.55 candidate. The integrated fixture defaults to that independently reviewed cohort; incompatible or modified artifacts fail before provider import. Use `python tests/common_runtime_pins.py STAFF23.pyz REG21.pyz`, `python tests/common_runtime_browser.py FOUNDATION55 STAFF23.pyz REG21.pyz CHROME`, or the disposable demo above. The two browser realms retain separate server-held credentials, scoped Secure/HttpOnly/SameSite cookies and CSRF. This is isolated synthetic verification, not physical-device or production acceptance. Older transaction test commands refer to their historical repository checkouts. [011.11 evidence](docs/transactions/011.11-COMMON_RUNTIME.md).
