@@ -43,7 +43,8 @@ from .http import FixtureHandler,FixtureLogin
 
 def url(s):return f"https://127.0.0.1:{s.server_port}"
 @contextmanager
-def stack(assets, *, public_bench=False, local_accounts=False, private_bench=False, staff_browser=False,fixture=None):
+def stack(assets, *, public_bench=False, local_accounts=False, private_bench=False, staff_browser=False,fixture=None,recovery=False):
+    if recovery and not staff_browser:raise ValueError("EXPLICIT_COMBINED_RECOVERY_SITE_REQUIRED")
     if staff_browser and not (private_bench and local_accounts):raise ValueError("PRIVATE_ACCOUNT_SITE_REQUIRED")
     if private_bench and not local_accounts:raise ValueError("LOCAL_ACCOUNTS_REQUIRED")
     with tempfile.TemporaryDirectory(prefix="lfc-demo-") as directory, ExitStack() as cleanup:
@@ -81,7 +82,11 @@ def stack(assets, *, public_bench=False, local_accounts=False, private_bench=Fal
             with LocalStore(StoreConfig(f.reg_root,"LFC-Reg-System","test")) as store:
                 attendee_trust=LocalAttendeeCredentials(store,clock=f.clock).trust("website-attendee")
             attendee_introspector=OwningStoreIntrospector(f.reg_root,"website-attendee",clock=f.clock)
-            credential_server=serve(LocalCredentialServer(LocalCredentialProvider(f.reg_root,profile="test",clock=f.clock),tls,profile="test"))
+            recovery_provider=None
+            if recovery:
+                from reg_system.identity.local_recovery_server import LocalRecoveryProvider
+                recovery_provider=LocalRecoveryProvider(f.reg_root,profile="test",clock=f.clock)
+            credential_server=serve(LocalCredentialServer(LocalCredentialProvider(f.reg_root,profile="test",clock=f.clock),tls,profile="test",recovery=recovery_provider))
             credential_client=LocalCredentialClient(url(credential_server),client_tls,profile="test")
         registration=serve(RegistrationServer(RegistrationProvider(f.reg_root,attendee_trust,attendee_introspector,staff_client,profile="test",clock=f.clock,rail=rail,settlement_key=signing.public_key().public_bytes_raw(),badge_credential=credential),tls,profile="test"))
         portal=serve(PortalServer(PortalProvider(f.reg_root,attendee_trust,attendee_introspector,profile="test",clock=f.clock),tls,profile="test"))
@@ -116,9 +121,15 @@ def stack(assets, *, public_bench=False, local_accounts=False, private_bench=Fal
                 from .staff_browser import fixture as staff_account_fixture
                 from website.private_training_site import PrivateTrainingBinding,PrivateTrainingServer
                 staff_login,browser_fixture=staff_account_fixture(f,tls,client_tls,serve)
+                recovery_login=None
+                if recovery:
+                    from website.integration.local_recovery_client import LocalRecoveryClient
+                    from website.integration.local_recovery_login import LocalRecoveryLogin
+                    recovery_login=LocalRecoveryLogin(private_login,LocalRecoveryClient(url(credential_server),client_tls,
+                        profile="test",clock=f.clock),profile="test")
                 private=serve(PrivateTrainingServer(PrivateTrainingBinding("127.0.0.1",("127.0.0.1",),loopback_probe=True),
                     0,runtime,tls,assets,f.web_root,registration=reg,attendee_sessions=private_sessions,attendee_login=private_login,
-                    staff_account_login=staff_login))
+                    staff_account_login=staff_login,attendee_recovery=recovery_login))
             else:
                 private=serve(PrivateAttendeeServer(PrivateAttendeeBinding("127.0.0.1",("127.0.0.1",),loopback_probe=True),
                     0,runtime,tls,assets,f.web_root,registration=reg,attendee_sessions=private_sessions,attendee_login=private_login))

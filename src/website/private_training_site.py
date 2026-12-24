@@ -51,16 +51,34 @@ class PrivateTrainingHandler(PrivateAttendeeHandler):
         return super().do_POST()
 
 
+class RecoveryTrainingHandler(PrivateTrainingHandler):
+    from .integration.local_recovery_login import ROUTES
+    gets,posts=PrivateTrainingHandler.gets|ROUTES,PrivateTrainingHandler.posts|ROUTES
+
+    def do_GET(self):
+        if self.path in self.ROUTES:return self.server.attendee_recovery.get(self)
+        return super().do_GET()
+
+    def do_POST(self):
+        if self.path in self.ROUTES:return self.server.attendee_recovery.post(self)
+        return super().do_POST()
+
+
 class PrivateTrainingServer(PrivateAttendeeServer):
     binding_type=PrivateTrainingBinding
 
-    def __init__(self,binding,port,runtime,tls,assets=None,store_root=None,*,registration,attendee_sessions,attendee_login,staff_account_login):
+    def __init__(self,binding,port,runtime,tls,assets=None,store_root=None,*,registration,attendee_sessions,attendee_login,staff_account_login,attendee_recovery=None):
         if (type(staff_account_login) is not StaffAccountLogin or type(registration) is not RegistrationClient
                 or staff_account_login.sessions.client.scope!=registration.scope):
             raise ValueError("EXPLICIT_SAME_SCOPE_STAFF_ACCOUNT_REQUIRED")
+        if attendee_recovery is not None:
+            from .integration.local_recovery_login import LocalRecoveryLogin
+            if type(attendee_recovery) is not LocalRecoveryLogin or attendee_recovery.login is not attendee_login:
+                raise ValueError("EXPLICIT_SAME_SESSION_ATTENDEE_RECOVERY_REQUIRED")
+        self.attendee_recovery=attendee_recovery
         self.staff_account_login=staff_account_login
         super().__init__(binding,port,runtime,tls,assets,store_root,
             registration=registration,attendee_sessions=attendee_sessions,attendee_login=attendee_login)
 
     @property
-    def handler_class(self):return PrivateTrainingHandler
+    def handler_class(self):return RecoveryTrainingHandler if self.attendee_recovery is not None else PrivateTrainingHandler

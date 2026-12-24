@@ -26,7 +26,7 @@ def catalog_page(view,*,training_only=False):
                   status="Current provider availability",training_only=training_only)
 
 
-def account_page(session,history,catalog,profile_view,*,notice=None,local_credentials=False,training_only=False):
+def account_page(session,history,catalog,profile_view,*,notice=None,local_credentials=False,training_only=False,recovery_enabled=False):
     if training_only and any(t["price_minor"]!=0 for t in catalog["tiers"]):raise ValueError("FREE_TRAINING_CATALOG_REQUIRED")
     csrf=session.csrf
     profile=profile_view.get("profile");consents=profile_view.get("consents",[])
@@ -74,6 +74,7 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
                 body+=form("badge",csrf,hidden("hold_id",hold),"Request test badge")
     body+='</section>'
     if local_credentials:body+='<section><h2>Account security</h2><p><a href="/attendee/password">Change test passphrase</a></p></section>'
+    if recovery_enabled:body+='<p><a href="/attendee/recovery-code">Prepare a recovery code</a></p>'
     body+=form("logout",csrf,"","Sign out")
     return layout("/attendee","Attendee account",body,realm="attendee",status=notice or "Verified test session; no real payments",training_only=training_only)
 
