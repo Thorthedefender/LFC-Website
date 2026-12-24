@@ -66,6 +66,7 @@ def check_common(staff, reg):
                 raise ValueError("Provider Foundation runtime differs")
         _same_contract(s, "staff_system/console/console-v1.json", None, sp["contract_sha256"])
         _same_contract(s, "staff_system/identity/browser-local-credentials-v1.json", "staff-browser-local-credentials-v1.json", sp["browser_contract_sha256"])
+        _same_contract(s,"staff_system/identity/local-recovery-v1.json","staff-local-recovery-v1.json",sp["recovery_contract_sha256"])
         _verify_console_subset(json.loads(s.read("staff_system/console/console-v1.json")),
                                json.loads((PINS / "staff-console-v1.json").read_text()))
         operations = json.loads((PINS / "staff-operations-pin.json").read_text())["contracts"]

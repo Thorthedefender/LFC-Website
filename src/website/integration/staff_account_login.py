@@ -59,7 +59,7 @@ class StaffAccountLogin:
         if any(len(v)!=1 for v in fields.values()):raise ValueError()
         return {k:v[0] for k,v in fields.items()}
 
-    def page(self,path,*,peer,session=None,context=None,notice=None):
+    def page(self,path,*,peer,session=None,context=None,notice=None,recovery_enabled=False):
         nav='<p><a href="/">Training home</a> · <a href="/staff">Staff account</a></p>'
         help_text='<p class="notice">Invited synthetic Staff accounts only. Never use real credentials. Enrollment takes place at the local TEST operator terminal.</p>'
         if path=="/staff/signin":
@@ -84,6 +84,8 @@ class StaffAccountLogin:
             body=('<section class="tile"><h2>My account</h2><dl><dt>Handle</dt><dd>'+escape(context["handle"])+'</dd><dt>Current role</dt><dd>'+ROLE_LABEL[context["role"]]+
                   '</dd></dl><p>Role is verified by Staff-System. This training page has account management only; no administrative or operations authority.</p>'
                   '<a href="/staff/password">Change test passphrase</a></section><form method="post" action="/staff/logout"><input type="hidden" name="csrf" value="'+session.csrf+'"><button class="button" type="submit">Sign out</button></form>')
+        if recovery_enabled and path=="/staff/signin":body+='<p><a href="/staff/recover">Recover using your saved Staff code</a></p>'
+        if recovery_enabled and path=="/staff":body+='<p><a href="/staff/recovery-code">Prepare Staff recovery code</a></p>'
         return layout(path,title,help_text+nav+body,realm="staff",status=notice,training_only=True,training_staff=True)
 
     def get(self,handler):
@@ -93,7 +95,7 @@ class StaffAccountLogin:
         if path=="/staff/signin" and value is not None:return self.redirect(handler,"/staff")
         if path!="/staff/signin" and value is None:return self.redirect(handler,"/staff/signin",clear=cookie is not None)
         if path=="/staff/signin" and cookie is not None and value is None:return self.redirect(handler,"/staff/signin",clear=True)
-        try:page=self.page(path,peer=peer,session=value[0] if value else None,context=value[1] if value else None)
+        try:page=self.page(path,peer=peer,session=value[0] if value else None,context=value[1] if value else None,recovery_enabled=getattr(handler.server,"staff_recovery",None) is not None)
         except ValueError:return handler._json(503,{"code":"UNAVAILABLE"})
         return handler.respond(200,page,"text/html; charset=utf-8")
 
@@ -115,7 +117,7 @@ class StaffAccountLogin:
                 if token is not None:
                     try:self.sessions.client.logout(token)
                     except Exception:pass
-                try:page=self.page(path,peer=peer,notice="Sign-in was not confirmed. Check your invited test account and current authenticator code.")
+                try:page=self.page(path,peer=peer,notice="Sign-in was not confirmed. Check your invited test account and current authenticator code.",recovery_enabled=getattr(handler.server,"staff_recovery",None) is not None)
                 except ValueError:return handler._json(503,{"code":"UNAVAILABLE"})
                 return handler.respond(403,page,"text/html; charset=utf-8")
         if value is None:return handler._json(403,DENIED)
@@ -132,7 +134,7 @@ class StaffAccountLogin:
         except Exception:
             # Unknown mutation outcome is a fresh sign-in boundary.
             self.sessions.close(cookie,session,peer=peer)
-            try:page=self.page("/staff/signin",peer=peer,notice="Change not confirmed. Sign in with the applicable passphrase before retrying.")
+            try:page=self.page("/staff/signin",peer=peer,notice="Change not confirmed. Sign in with the applicable passphrase before retrying.",recovery_enabled=getattr(handler.server,"staff_recovery",None) is not None)
             except ValueError:return self.redirect(handler,"/staff/signin",clear=True)
             return handler.respond(403,page,"text/html; charset=utf-8",clear_staff_account=True)
         self.sessions.close(cookie,session,peer=peer)

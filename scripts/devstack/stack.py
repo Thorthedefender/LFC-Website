@@ -43,8 +43,8 @@ from .http import FixtureHandler,FixtureLogin
 
 def url(s):return f"https://127.0.0.1:{s.server_port}"
 @contextmanager
-def stack(assets, *, public_bench=False, local_accounts=False, private_bench=False, staff_browser=False,fixture=None,recovery=False):
-    if recovery and not staff_browser:raise ValueError("EXPLICIT_COMBINED_RECOVERY_SITE_REQUIRED")
+def stack(assets, *, public_bench=False, local_accounts=False, private_bench=False, staff_browser=False,fixture=None,recovery=False,staff_recovery=False):
+    if (recovery or staff_recovery) and not staff_browser:raise ValueError("EXPLICIT_COMBINED_RECOVERY_SITE_REQUIRED")
     if staff_browser and not (private_bench and local_accounts):raise ValueError("PRIVATE_ACCOUNT_SITE_REQUIRED")
     if private_bench and not local_accounts:raise ValueError("LOCAL_ACCOUNTS_REQUIRED")
     with tempfile.TemporaryDirectory(prefix="lfc-demo-") as directory, ExitStack() as cleanup:
@@ -120,7 +120,7 @@ def stack(assets, *, public_bench=False, local_accounts=False, private_bench=Fal
             if staff_browser:
                 from .staff_browser import fixture as staff_account_fixture
                 from website.private_training_site import PrivateTrainingBinding,PrivateTrainingServer
-                staff_login,browser_fixture=staff_account_fixture(f,tls,client_tls,serve)
+                staff_login,browser_fixture,staff_recovery_login=staff_account_fixture(f,tls,client_tls,serve,recovery=staff_recovery)
                 recovery_login=None
                 if recovery:
                     from website.integration.local_recovery_client import LocalRecoveryClient
@@ -129,7 +129,7 @@ def stack(assets, *, public_bench=False, local_accounts=False, private_bench=Fal
                         profile="test",clock=f.clock),profile="test")
                 private=serve(PrivateTrainingServer(PrivateTrainingBinding("127.0.0.1",("127.0.0.1",),loopback_probe=True),
                     0,runtime,tls,assets,f.web_root,registration=reg,attendee_sessions=private_sessions,attendee_login=private_login,
-                    staff_account_login=staff_login,attendee_recovery=recovery_login))
+                    staff_account_login=staff_login,attendee_recovery=recovery_login,staff_recovery=staff_recovery_login))
             else:
                 private=serve(PrivateAttendeeServer(PrivateAttendeeBinding("127.0.0.1",("127.0.0.1",),loopback_probe=True),
                     0,runtime,tls,assets,f.web_root,registration=reg,attendee_sessions=private_sessions,attendee_login=private_login))
