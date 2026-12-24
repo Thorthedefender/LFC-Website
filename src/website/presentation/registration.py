@@ -18,14 +18,16 @@ def form(action,csrf,body,button):
     return '<form method="post" action="/attendee/'+action+'">'+hidden("csrf",csrf)+body+'<button class="button" type="submit">'+escape(button)+'</button></form>'
 
 
-def catalog_page(view):
-    items=''.join('<article><h2>'+escape(t["name"])+'</h2><p>'+money(t["price_minor"])+'</p><p>Remaining: '+str(t["remaining"])+'</p></article>' for t in view["tiers"])
+def catalog_page(view,*,training_only=False):
+    if training_only and any(t["price_minor"]!=0 for t in view["tiers"]):raise ValueError("FREE_TRAINING_CATALOG_REQUIRED")
+    items=''.join('<article><h2>'+escape(t["name"])+'</h2><p>'+('Free training admission' if training_only else money(t["price_minor"]))+'</p><p>Remaining: '+str(t["remaining"])+'</p></article>' for t in view["tiers"])
     return layout("/registration","Ticket availability",'<p>Current Registration-System catalog. Prices and quantities are authoritative at checkout.</p><section class="cards" aria-label="Tickets">'+
                   (items or '<p>No tickets currently listed.</p>')+'</section><p><a href="/attendee">Attendee access</a></p>',
-                  status="Current provider availability")
+                  status="Current provider availability",training_only=training_only)
 
 
-def account_page(session,history,catalog,profile_view,*,notice=None,local_credentials=False):
+def account_page(session,history,catalog,profile_view,*,notice=None,local_credentials=False,training_only=False):
+    if training_only and any(t["price_minor"]!=0 for t in catalog["tiers"]):raise ValueError("FREE_TRAINING_CATALOG_REQUIRED")
     csrf=session.csrf
     profile=profile_view.get("profile");consents=profile_view.get("consents",[])
     if profile is None:
@@ -34,21 +36,22 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
         rid=profile["attendee_id"]
         body='<section><h2>Current event profile</h2><p>Registration reference: <code>'+escape(rid)+'</code></p><p>Provide this exact reference to authorized staff for registration assistance.</p>'+form("profile-change",csrf,hidden("attendee_id",rid)+hidden("expected_revision",str(profile["revision"]))+
             '<label for="display-name">Display name</label><input id="display-name" required maxlength="100" name="display_name" value="'+escape(profile["display_name"],quote=True)+'">',"Update profile")
-        body+='<h3>Test consent preferences</h3><p>These fixture policies are not approved production terms.</p>'
-        for purpose,label in (("registration-terms","Registration terms"),("optional-updates","Optional updates")):
-            existing=next((item for item in consents if item["purpose"]==purpose),None)
-            revision=existing["revision"] if existing else 0
-            state="withdrawn" if existing and existing["state"]=="granted" else "granted"
-            body+='<p>'+label+': '+escape(existing["state"] if existing else "Not recorded")+'</p>'
-            body+=form("consent",csrf,hidden("attendee_id",rid)+hidden("purpose",purpose)+hidden("state",state)+hidden("policy_version","fixture-v1")+hidden("expected_revision",str(revision)),
-                       ("Withdraw " if state=="withdrawn" else "Grant ")+label.lower()+" (test)")
-        body+='<h3>Privacy review</h3><p>Requests are reviewed; this does not delete or export records.</p>'
-        for kind in ("export-review","delete-review"):
-            body+=form("privacy",csrf,hidden("attendee_id",rid)+hidden("request_id",new_id())+hidden("kind",kind),"Request "+kind.replace("-"," "))
+        if not training_only:
+            body+='<h3>Test consent preferences</h3><p>These fixture policies are not approved production terms.</p>'
+            for purpose,label in (("registration-terms","Registration terms"),("optional-updates","Optional updates")):
+                existing=next((item for item in consents if item["purpose"]==purpose),None)
+                revision=existing["revision"] if existing else 0
+                state="withdrawn" if existing and existing["state"]=="granted" else "granted"
+                body+='<p>'+label+': '+escape(existing["state"] if existing else "Not recorded")+'</p>'
+                body+=form("consent",csrf,hidden("attendee_id",rid)+hidden("purpose",purpose)+hidden("state",state)+hidden("policy_version","fixture-v1")+hidden("expected_revision",str(revision)),
+                           ("Withdraw " if state=="withdrawn" else "Grant ")+label.lower()+" (test)")
+            body+='<h3>Privacy review</h3><p>Requests are reviewed; this does not delete or export records.</p>'
+            for kind in ("export-review","delete-review"):
+                body+=form("privacy",csrf,hidden("attendee_id",rid)+hidden("request_id",new_id())+hidden("kind",kind),"Request "+kind.replace("-"," "))
         body+='</section>'
-    body+='<section><h2>Reserve tickets</h2>'
+    body+='<section><h2>Reserve free training tickets</h2>' if training_only else '<section><h2>Reserve tickets</h2>'
     for t in catalog["tiers"]:
-        body+='<article><h3>'+escape(t["name"])+'</h3><p>'+money(t["price_minor"])+' · '+str(t["remaining"])+' remaining</p>'
+        body+='<article><h3>'+escape(t["name"])+'</h3><p>'+('Free' if training_only else money(t["price_minor"]))+' · '+str(t["remaining"])+' remaining</p>'
         if t["remaining"]>0:
             # Every rendered form owns a stable replay identifier; Reg validates scope and capacity.
             req=new_id();body+=form("reserve",csrf,hidden("tier_id",t["tier_id"])+hidden("request_id",req)+
@@ -62,9 +65,9 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
         from lfc_foundation.values import parse_id
         parse_id(row["order_id"])
         body+='<article><h3>'+escape(row["state"])+'</h3><p>'+money(row["total_minor"])+'</p><a href="/attendee/orders/'+row["order_id"]+'">View order and receipt</a></article>'
-        if row["state"]=="pending":
+        if not training_only and row["state"]=="pending":
             body+=form("order-cancel",csrf,hidden("order_id",row["order_id"]),"Cancel pending order")
-        if row["order_id"]==session.order_id and row["state"]=="pending":
+        if not training_only and row["order_id"]==session.order_id and row["state"]=="pending":
             body+=form("test-payment",csrf,"","Simulate test payment (no real charge)")
         if row["order_id"]==session.order_id and row["state"]=="confirmed":
             for hold in session.hold_ids:
@@ -72,10 +75,10 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
     body+='</section>'
     if local_credentials:body+='<section><h2>Account security</h2><p><a href="/attendee/password">Change test passphrase</a></p></section>'
     body+=form("logout",csrf,"","Sign out")
-    return layout("/attendee","Attendee account",body,realm="attendee",status=notice or "Verified test session; no real payments")
+    return layout("/attendee","Attendee account",body,realm="attendee",status=notice or "Verified test session; no real payments",training_only=training_only)
 
 
-def receipt_page(value,lines=None,session=None):
+def receipt_page(value,lines=None,session=None,*,training_only=False):
     body='<p>'+escape(value["status_label"])+'</p><p>Order total: '+money(value["total_minor"])+'</p><p>Payment: '+escape(value["payment_status"])+'</p>'
     if value["receipt_available"]:body+='<p>Receipt available for this order.</p>'
     if lines is not None and session is not None and lines.get("state")=="confirmed":
@@ -89,10 +92,10 @@ def receipt_page(value,lines=None,session=None):
             for slot in range(1,line["quantity"]+1):
                 body+=form("order-badge",session.csrf,hidden("order_id",lines["order_id"])+hidden("hold_id",line["hold_id"])+hidden("slot",str(slot)),"Request signed badge "+str(slot))
     body+='<p><a href="/attendee">Return to account</a></p>'
-    return layout("/attendee","Registration receipt",body,realm="attendee")
+    return layout("/attendee","Registration receipt",body,realm="attendee",training_only=training_only)
 
 
-def badge_page(value):
+def badge_page(value,*,training_only=False):
     credential=value.get("credential")
     if type(credential) is not str or not 1<=len(credential)<=2048:raise ValueError("INVALID_BADGE")
-    return layout("/attendee","Test badge credential",'<p>Signed test badge from Registration-System. Physical scanner acceptance remains pending.</p>'+badge_qr(credential)+'<p><code>'+escape(credential)+'</code></p><p><a href="/attendee">Return to account</a></p>',realm="attendee")
+    return layout("/attendee","Test badge credential",'<p>Signed test badge from Registration-System. Physical scanner acceptance remains pending.</p>'+badge_qr(credential)+'<p><code>'+escape(credential)+'</code></p><p><a href="/attendee">Return to account</a></p>',realm="attendee",training_only=training_only)

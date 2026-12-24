@@ -1,6 +1,6 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.34 ([Transaction 011.24](docs/transactions/011.24-ATTENDEE_PASSPHRASE_VISIBILITY.md), clearer mobile account forms and optional per-field passphrase visibility; exact F65/Staff36/Reg30 runtime unchanged). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.35 ([Transaction 011.25](docs/transactions/011.25-PRIVATE_ATTENDEE_TRAINING_BENCH.md), separate bounded private attendee training Website, peer-bound browser sessions and cleaner free-account UI; exact F65/Staff36/Reg30 runtime unchanged). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
@@ -8,8 +8,8 @@ Requirements: Python 3.12, isolated Foundation runtime dependencies as required,
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.34.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.34.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.35.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.35.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -78,3 +78,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 **011.23 — exact Staff36/Reg30 common runtime:** [Evidence and compatibility boundary](docs/transactions/011.23-STAFF36_REG30_COMMON_RUNTIME.md). Actual protected/public desktop/mobile and local attendee account tests; Staff local browser login and signed host update remain pending.
 
 **011.24 — mobile attendee form usability:** [Evidence](docs/transactions/011.24-ATTENDEE_PASSPHRASE_VISIBILITY.md). Optional individual passphrase visibility, clear handle rules, actual packaged Chromium signup/login/rotation/logout plus no-JS fallback; provider schemas unchanged.
+
+**011.25 — selected private attendee Website:** [Boundary and local evidence](docs/transactions/011.25-PRIVATE_ATTENDEE_TRAINING_BENCH.md). Exact reviewed peer-allowlisted TLS TEST listener with isolated browser sessions and cleaned free-training interface; public read-only service unchanged. Physical LAN and production remain unapproved and untested.
