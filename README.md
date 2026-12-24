@@ -82,3 +82,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 **011.25 — selected private attendee Website:** [Boundary and local evidence](docs/transactions/011.25-PRIVATE_ATTENDEE_TRAINING_BENCH.md). Exact reviewed peer-allowlisted TLS TEST listener with isolated browser sessions and cleaned free-training interface; public read-only service unchanged. Physical LAN and production remain unapproved and untested.
 
 **011.27 — two-convention browser witness:** [Local evidence](docs/transactions/011.27-TWO_CONVENTION_BROWSER_WITNESS.md). One synthetic organization, two separate conventions/venues/events, public websites and catalog, role-scoped staff and event receipts under one attendee account. Exact Website36 bytes unchanged.
+
+**011.28 — canonical public origin rehearsal:** [Policy and local evidence](docs/transactions/011.28-CANONICAL_PUBLIC_EDGE_REHEARSAL.md). Fixed .com → HTTPS .net destination, safe public route/query and host/header denial checks. No actual DNS, production exposure or new runtime artifact.
