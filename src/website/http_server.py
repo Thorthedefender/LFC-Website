@@ -111,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
     sys_version=""
     def log_message(self,*args):pass
 
-    def respond(self,code,payload,content_type,*,clear_attendee=False,clear_staff=False):
+    def respond(self,code,payload,content_type,*,clear_attendee=False,clear_staff=False,clear_staff_account=False):
         if code==200 and content_type.startswith("text/html") and self.headers.get("Cookie") is None and not self.path.startswith(("/staff","/attendee")):
             try:
                 parsed=urlsplit(self.path)
@@ -130,6 +130,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         self.send_header("X-Robots-Tag","noindex, nofollow")
         if clear_staff:self.send_header("Set-Cookie","lfc_staff_session=; Secure; HttpOnly; SameSite=Strict; Path=/staff; Max-Age=0")
+        if clear_staff_account:self.send_header("Set-Cookie","lfc_staff_account_session=; Secure; HttpOnly; SameSite=Strict; Path=/staff; Max-Age=0")
         if clear_attendee:self.send_header("Set-Cookie","lfc_attendee_session=; Secure; HttpOnly; SameSite=Strict; Path=/attendee; Max-Age=0")
         self.send_header("Content-Length",str(len(payload)))
         self.send_header("Connection","close")
