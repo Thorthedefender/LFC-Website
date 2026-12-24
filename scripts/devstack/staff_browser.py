@@ -18,7 +18,7 @@ HANDLE="test-browser-staff"
 PASSWORD="Synthetic invited Staff browser passphrase"
 
 
-def fixture(f,tls,client_tls,serve):
+def fixture(f,tls,client_tls,serve,*,recovery=False):
     # Only synthetic fixture secrets, never exposed by the fixture HTTP routes.
     seed=SecretValue(b"S"*32);wrap=SecretValue(b"W"*32)
     offset=[0]
@@ -45,5 +45,13 @@ def fixture(f,tls,client_tls,serve):
     client=StaffAccountClient(f"https://127.0.0.1:{upstream.server_port}",client_tls,profile="test",scope=f.web_scope,clock=clock)
     sessions=StaffAccountSessions(client,profile="test",clock=clock)
     login=StaffAccountLogin(sessions,profile="test")
+    recovery_login=None
+    if recovery:
+        from staff_system.identity.local_recovery_server import BrowserRecoveryProvider,BrowserRecoveryServer
+        from website.integration.staff_recovery_client import StaffRecoveryClient
+        from website.integration.staff_recovery_login import StaffRecoveryLogin
+        upstream_recovery=serve(BrowserRecoveryServer(BrowserRecoveryProvider(f.staff_root,wrap,profile="test",clock=clock),tls,profile="test"))
+        recovery_login=StaffRecoveryLogin(login,StaffRecoveryClient(f"https://127.0.0.1:{upstream_recovery.server_port}",client_tls,
+            profile="test",clock=clock),profile="test")
     return login,{"handle":HANDLE,"password":PASSWORD,"actor":actor,"otp":current_otp,"advance":advance,
-                  "native_origin":f"https://127.0.0.1:{native.server_port}"}
+                  "native_origin":f"https://127.0.0.1:{native.server_port}"},recovery_login

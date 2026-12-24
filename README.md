@@ -1,6 +1,6 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.37 ([Transaction 011.29](docs/transactions/011.29-PRIVATE_ATTENDEE_RECOVERY.md), exact Reg32 optional private attendee recovery forms; local development only). Prior development 0.1.0-dev.36 ([Transaction 011.26](docs/transactions/011.26-PRIVATE_COMBINED_ACCOUNT_SITE.md), explicit private combined attendee and invited Staff self-account Website; exact Staff37/Reg31 common runtime, separate peer-bound proofs and MFA. Foundation selected host integration remains separate). Prior development 0.1.0-dev.35 ([Transaction 011.25](docs/transactions/011.25-PRIVATE_ATTENDEE_TRAINING_BENCH.md), separate bounded private attendee training Website, peer-bound browser sessions and cleaner free-account UI; exact F65/Staff36/Reg30 runtime unchanged). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.38 ([Transaction 011.30](docs/transactions/011.30-PRIVATE_STAFF_RECOVERY.md), exact Staff38/Reg33, optional private Staff recovery with retained fresh MFA; selected migration pending). Prior development 0.1.0-dev.37 ([Transaction 011.29](docs/transactions/011.29-PRIVATE_ATTENDEE_RECOVERY.md), exact Reg32 optional private attendee recovery forms; local development only). Prior development 0.1.0-dev.36 ([Transaction 011.26](docs/transactions/011.26-PRIVATE_COMBINED_ACCOUNT_SITE.md), explicit private combined attendee and invited Staff self-account Website; exact Staff37/Reg31 common runtime, separate peer-bound proofs and MFA. Foundation selected host integration remains separate). Prior development 0.1.0-dev.35 ([Transaction 011.25](docs/transactions/011.25-PRIVATE_ATTENDEE_TRAINING_BENCH.md), separate bounded private attendee training Website, peer-bound browser sessions and cleaner free-account UI; exact F65/Staff36/Reg30 runtime unchanged). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 
@@ -8,8 +8,8 @@ Requirements: Python 3.12, isolated Foundation runtime dependencies as required,
 
 ```sh
 python scripts/build.py
-python dist/lfc-website-0.1.0-dev.37.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
-python dist/lfc-website-0.1.0-dev.37.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
+python dist/lfc-website-0.1.0-dev.38.pyz --foundation-candidate /path/to/candidate --config config/example.json doctor
+python dist/lfc-website-0.1.0-dev.38.pyz --foundation-candidate /path/to/candidate --config config/example.json serve
 python tests/smoke.py /path/to/candidate
 ```
 
@@ -86,3 +86,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 **011.28 — canonical public origin rehearsal:** [Policy and local evidence](docs/transactions/011.28-CANONICAL_PUBLIC_EDGE_REHEARSAL.md). Fixed .com → HTTPS .net destination, safe public route/query and host/header denial checks. No actual DNS, production exposure or new runtime artifact.
 
 **011.29 — optional private TEST attendee account recovery:** [Evidence](docs/transactions/011.29-PRIVATE_ATTENDEE_RECOVERY.md). Owning Reg32 high-entropy recovery code, explicit private site, copyable one-time display and password reset, existing sessions revoked. Actual desktop/mobile and packaged browser checks passed; schema14 selected-host migration remains pending.
+
+**011.30 — optional private Staff recovery and exact Staff38/Reg33:** [Evidence](docs/transactions/011.30-PRIVATE_STAFF_RECOVERY.md). Independent Staff and attendee recovery opt-ins; existing Staff authenticator required, no role/MFA reset, actual desktop/mobile Chrome and separate attendee session continuity. Selected schema19/14 migration pending.

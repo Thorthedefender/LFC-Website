@@ -64,10 +64,28 @@ class RecoveryTrainingHandler(PrivateTrainingHandler):
         return super().do_POST()
 
 
+class StaffRecoveryTrainingHandler(PrivateTrainingHandler):
+    from .integration.staff_recovery_login import ROUTES as STAFF_RECOVERY_ROUTES
+    gets,posts=PrivateTrainingHandler.gets|STAFF_RECOVERY_ROUTES,PrivateTrainingHandler.posts|STAFF_RECOVERY_ROUTES
+
+    def do_GET(self):
+        if self.path in self.STAFF_RECOVERY_ROUTES:return self.server.staff_recovery.get(self)
+        return super().do_GET()
+
+    def do_POST(self):
+        if self.path in self.STAFF_RECOVERY_ROUTES:return self.server.staff_recovery.post(self)
+        return super().do_POST()
+
+
+class BothRecoveryTrainingHandler(StaffRecoveryTrainingHandler,RecoveryTrainingHandler):
+    gets=StaffRecoveryTrainingHandler.gets|RecoveryTrainingHandler.gets
+    posts=StaffRecoveryTrainingHandler.posts|RecoveryTrainingHandler.posts
+
+
 class PrivateTrainingServer(PrivateAttendeeServer):
     binding_type=PrivateTrainingBinding
 
-    def __init__(self,binding,port,runtime,tls,assets=None,store_root=None,*,registration,attendee_sessions,attendee_login,staff_account_login,attendee_recovery=None):
+    def __init__(self,binding,port,runtime,tls,assets=None,store_root=None,*,registration,attendee_sessions,attendee_login,staff_account_login,attendee_recovery=None,staff_recovery=None):
         if (type(staff_account_login) is not StaffAccountLogin or type(registration) is not RegistrationClient
                 or staff_account_login.sessions.client.scope!=registration.scope):
             raise ValueError("EXPLICIT_SAME_SCOPE_STAFF_ACCOUNT_REQUIRED")
@@ -75,10 +93,18 @@ class PrivateTrainingServer(PrivateAttendeeServer):
             from .integration.local_recovery_login import LocalRecoveryLogin
             if type(attendee_recovery) is not LocalRecoveryLogin or attendee_recovery.login is not attendee_login:
                 raise ValueError("EXPLICIT_SAME_SESSION_ATTENDEE_RECOVERY_REQUIRED")
+        if staff_recovery is not None:
+            from .integration.staff_recovery_login import StaffRecoveryLogin
+            if type(staff_recovery) is not StaffRecoveryLogin or staff_recovery.login is not staff_account_login:
+                raise ValueError("EXPLICIT_SAME_SESSION_STAFF_RECOVERY_REQUIRED")
+        self.staff_recovery=staff_recovery
         self.attendee_recovery=attendee_recovery
         self.staff_account_login=staff_account_login
         super().__init__(binding,port,runtime,tls,assets,store_root,
             registration=registration,attendee_sessions=attendee_sessions,attendee_login=attendee_login)
 
     @property
-    def handler_class(self):return RecoveryTrainingHandler if self.attendee_recovery is not None else PrivateTrainingHandler
+    def handler_class(self):
+        if self.staff_recovery is not None:
+            return BothRecoveryTrainingHandler if self.attendee_recovery is not None else StaffRecoveryTrainingHandler
+        return RecoveryTrainingHandler if self.attendee_recovery is not None else PrivateTrainingHandler
