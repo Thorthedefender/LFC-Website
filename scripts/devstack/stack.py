@@ -43,11 +43,12 @@ from .http import FixtureHandler,FixtureLogin
 
 def url(s):return f"https://127.0.0.1:{s.server_port}"
 @contextmanager
-def stack(assets, *, public_bench=False, local_accounts=False, private_bench=False, staff_browser=False):
+def stack(assets, *, public_bench=False, local_accounts=False, private_bench=False, staff_browser=False,fixture=None):
     if staff_browser and not (private_bench and local_accounts):raise ValueError("PRIVATE_ACCOUNT_SITE_REQUIRED")
     if private_bench and not local_accounts:raise ValueError("LOCAL_ACCOUNTS_REQUIRED")
     with tempfile.TemporaryDirectory(prefix="lfc-demo-") as directory, ExitStack() as cleanup:
-        root=Path(directory);f=Fixture(root)
+        root=Path(directory);f=Fixture(root) if fixture is None else fixture
+        if type(f) is not Fixture:raise ValueError("EXPLICIT_SYNTHETIC_FIXTURE_REQUIRED")
         cert,key=root/"cert.pem",root/"key.pem"
         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-sha256","-nodes","-keyout",str(key),"-out",str(cert),"-days","1","-subj","/CN=lfc-synthetic-demo","-addext","subjectAltName=IP:127.0.0.1","-addext","basicConstraints=critical,CA:TRUE"],check=True,capture_output=True,timeout=20)
         key.chmod(0o600);tls=TlsServerPolicy(cert,key);client_tls=TlsClientPolicy(ca_file=cert)
@@ -91,7 +92,7 @@ def stack(assets, *, public_bench=False, local_accounts=False, private_bench=Fal
         auth=EditorialAuthority(f.wt,f.wi,StaffGrantClient(url(grants),client_tls,profile="test"),clock=f.clock)
         with LocalStore(StoreConfig(f.web_root,"LFC-Website","test")) as store:
             migrate(store);ed=Editorial(store,auth);page=new_id()
-            assert ed.draft(*f.roles["editor"],f.web_scope,page,"venue-travel",0,"Synthetic venue travel","Demo only. No venue booking.")=="drafted"
+            assert ed.draft(*f.roles["editor"],f.web_scope,page,"venue-travel",0,f.named("Synthetic venue travel"),"Demo only. No venue booking.")=="drafted"
             assert ed.publish(*f.roles["publisher"],f.web_scope,page,1,published=True)=="published"
         runtime=WebsiteRuntime(Config(profile="test"));runtime.start();cleanup.callback(runtime.stop)
         web=LocalServer(0,runtime,tls,assets,f.web_root,staff_public=PublicStaffClient(url(public),client_tls,profile="test",scopes=(f.web_scope,)),

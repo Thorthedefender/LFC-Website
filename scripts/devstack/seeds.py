@@ -20,10 +20,13 @@ from website.editorial.authority import Scope
 REG_ACTIONS=("reg.catalog.manage","reg.attendee.lookup","reg.registration.manage","reg.badge.checkin","reg.badge.reprint","reg.finance.read","reg.refund.request","reg.refund.execute","reg.export.private")
 def secret(token):return SecretValue(token.encode())
 class Fixture:
-    def __init__(self,root):
+    def __init__(self,root,*,org=None,label=None):
         self.staff_root=root/"staff";self.reg_root=root/"reg";self.web_root=root/"web"
         self.now=1800000000;self.wall_epoch_ms=time_ns()//1000000;self.started=monotonic();self.clock=lambda:self.now+int(monotonic()-self.started)
         self.org,con,venue,event,self.service_subject,self.service_actor=[new_id() for _ in range(6)]
+        if org is not None:self.org=org
+        self.label=label
+        self.convention,self.venue=con,venue
         self.event=event;self.staff_scope=EventScope(self.org,event);self.reg_scope=RegScope(self.org,event);self.web_scope=Scope(self.org,event)
         staff_issuer="https://staff.synthetic.invalid";acr="urn:lfc:test:mfa"
         self.st=TrustPolicy(staff_issuer,"lfc-staff-api","staff",staff_acr=acr)
@@ -34,9 +37,10 @@ class Fixture:
         self.si,self.ri,self.wi,self.service_issuer,self.attendee_issuer=[SyntheticAuthority(Config(profile="test"),trust,clock=self.clock) for trust in (self.st,self.rt,self.wt,self.service_trust,self.attendee_trust)]
         self.subjects=[new_id(),new_id()];self.actors=[new_id(),new_id()]
         with LocalStore(StoreConfig(self.staff_root,"LFC-Staff-System","test")) as store:
-            migrate(store);r=StaffRepository(store);r.create_organization(self.org,"LFC Synthetic Demo")
-            r.create_convention(self.org,con,"LFC Preview");r.create_venue(self.org,venue,"Synthetic venue")
-            r.create_edition(self.staff_scope,con,venue,"LFC Synthetic Event","2027-01-15T00:00:00.000Z","2027-01-16T00:00:00.000Z")
+            migrate(store);r=StaffRepository(store)
+            if org is None:r.create_organization(self.org,"LFC Synthetic Demo")
+            r.create_convention(self.org,con,self.named("LFC Preview"));r.create_venue(self.org,venue,self.named("Synthetic venue"))
+            r.create_edition(self.staff_scope,con,venue,self.named("LFC Synthetic Event"),"2027-01-15T00:00:00.000Z","2027-01-16T00:00:00.000Z")
             r.transition(self.staff_scope,0,"published");self.department=new_id();r.create_department(self.staff_scope,self.department,"Synthetic Operations")
             self.members=[seed_test_operator(store,self.st,self.staff_scope,s,a,self.now+1000) for s,a in zip(self.subjects,self.actors,strict=True)]
             self.staff_tokens=[secret(self.si.issue(s," ".join(ADMIN_ACTIONS)).access) for s in self.subjects]
@@ -54,18 +58,19 @@ class Fixture:
             a,b=(t.reveal_text() for t in self.staff_tokens)
             assert Shifts(auth).create(a,self.staff_scope,new_id(),self.department,"Test registration shift","2027-01-15T09:00:00.000Z","2027-01-15T11:00:00.000Z",4)=="created"
             assert Workboard(auth).create_task(a,self.staff_scope,new_id(),self.department,self.members[0],"Synthetic registration preparation")=="assigned"
-            assert p.room(a,self.staff_scope,room,"Main Hall",100)=="created"
-            assert p.apply(b,self.staff_scope,app,"Welcome to LFC","Synthetic public session",60)=="pending"
+            assert p.room(a,self.staff_scope,room,self.named("Main Hall"),100)=="created"
+            assert p.apply(b,self.staff_scope,app,self.named("Welcome to LFC"),"Synthetic public session",60)=="pending"
             assert p.review(a,self.staff_scope,app,True)=="approved"
             assert p.schedule(a,self.staff_scope,item,app,room,"2027-01-15T09:00:00.000Z","2027-01-15T10:00:00.000Z")=="scheduled"
             assert p.publish(a,self.staff_scope,item,0)=="published"
             v=Vendors(auth);pool,app=new_id(),new_id()
             assert v.pool(a,self.staff_scope,pool,"Synthetic booths",3,0)=="created"
-            assert v.apply(b,self.staff_scope,app,pool,"Synthetic Artist","artist",1)=="pending"
+            assert v.apply(b,self.staff_scope,app,pool,self.named("Synthetic Artist"),"artist",1)=="pending"
             assert v.review(a,self.staff_scope,app,True)=="approved";assert v.publish(a,self.staff_scope,app)=="published"
         self.grants=tuple(Grant(a,"staff",self.org,event,action,"allow",self.now+1000) for a in self.actors for action in REG_ACTIONS)
         self.mapping=dict(zip(self.subjects,self.actors,strict=True))
         self.service_token=secret(self.service_issuer.issue(self.service_subject,"staff.event.reference").access)
+    def named(self,text):return f"{self.label} {text}" if self.label is not None else text
     def resolve(self,issuer,subject):
         return SubjectBinding(self.mapping[subject],"staff",True) if issuer==self.rt.issuer and subject in self.mapping else None
     def inspect(self,token):
@@ -74,8 +79,8 @@ class Fixture:
         with LocalStore(StoreConfig(self.reg_root,"LFC-Reg-System","test")) as store:
             reg_migrate(store);RegRepository(store).refresh_event(self.reg_scope,staff_client,"2027-01-15T00:00:00.000Z")
             admin=CatalogAdmin(store,self.rt,self.ri,CatalogStaffDirectory(self.rt.issuer,self.subjects[0],self.actors[0]),(Grant(self.actors[0],"staff",self.org,self.event,"reg.catalog.manage","allow",self.now+1000),),clock=self.clock)
-            pool,tier=new_id(),new_id();token=self.reg_tokens[0].reveal_text()
+            pool,tier=new_id(),new_id();self.tier=tier;token=self.reg_tokens[0].reveal_text()
             assert admin.pool(token,self.reg_scope,pool,"Synthetic admission",20)=="created"
-            assert admin.tier(token,self.reg_scope,tier,pool,"Demo weekend pass",0 if free_training else 1000,"2027-01-01T00:00:00.000Z","2027-02-01T00:00:00.000Z","verified-attendee")=="created"
+            assert admin.tier(token,self.reg_scope,tier,pool,self.named("Demo weekend pass"),0 if free_training else 1000,"2027-01-01T00:00:00.000Z","2027-02-01T00:00:00.000Z","verified-attendee")=="created"
             admin.fee_policy(token,self.reg_scope,1,0,0)
     def attendee_token(self):return secret(self.attendee_issuer.issue(new_id(),"reg.attendee.read-self reg.order.read-self").access)

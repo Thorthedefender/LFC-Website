@@ -80,3 +80,5 @@ Run `python tests/presentation.py /path/to/candidate` (Node 24 installed) for se
 **011.24 — mobile attendee form usability:** [Evidence](docs/transactions/011.24-ATTENDEE_PASSPHRASE_VISIBILITY.md). Optional individual passphrase visibility, clear handle rules, actual packaged Chromium signup/login/rotation/logout plus no-JS fallback; provider schemas unchanged.
 
 **011.25 — selected private attendee Website:** [Boundary and local evidence](docs/transactions/011.25-PRIVATE_ATTENDEE_TRAINING_BENCH.md). Exact reviewed peer-allowlisted TLS TEST listener with isolated browser sessions and cleaned free-training interface; public read-only service unchanged. Physical LAN and production remain unapproved and untested.
+
+**011.27 — two-convention browser witness:** [Local evidence](docs/transactions/011.27-TWO_CONVENTION_BROWSER_WITNESS.md). One synthetic organization, two separate conventions/venues/events, public websites and catalog, role-scoped staff and event receipts under one attendee account. Exact Website36 bytes unchanged.
