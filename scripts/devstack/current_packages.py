@@ -79,6 +79,7 @@ def check_common(staff, reg):
                                ("staff_system/offline/reg-offline-pin.json", "reg_system/offline/offline-v1.json")):
             _same_contract(r, name, None, json.loads(s.read(pin_path))["contract_sha256"])
         _same_contract(r,"reg_system/identity/local-credentials-v1.json","reg-local-credentials-v1.json",rp["contracts"]["reg-local-credentials-v1.json"])
+        _same_contract(r,"reg_system/identity/local-recovery-v1.json","reg-local-recovery-v1.json",rp["contracts"]["reg-local-recovery-v1.json"])
         ref = json.loads(r.read("reg_system/integration/staff-provider-pin.json"))
         if ref["artifact_sha256"] != sp["artifact_sha256"]:
             raise ValueError("Registration Staff reference pin differs")

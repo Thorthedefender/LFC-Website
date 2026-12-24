@@ -343,7 +343,8 @@ class Handler(BaseHTTPRequestHandler):
             catalog=self.server.registration.catalog()
             profile=self.server.registration.command(session.token,"profile-current",session.bind())
             if profile.get("profile"):session.profile_id=profile["profile"]["attendee_id"]
-            return account_page(session,history,catalog,profile,notice=notice,local_credentials=self.server.attendee_login is not None,training_only=self.server.training_only)
+            return account_page(session,history,catalog,profile,notice=notice,local_credentials=self.server.attendee_login is not None,training_only=self.server.training_only,
+                                recovery_enabled=getattr(self.server,"attendee_recovery",None) is not None)
 
     def staff_post(self,section):
         if (not self.server.secure or self.server.staff_sessions is None or self.server.staff_sessions.console is None

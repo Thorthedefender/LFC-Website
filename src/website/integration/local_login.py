@@ -50,7 +50,7 @@ class LocalAttendeeLogin:
         self.forms.pop(nonce)
         return True
 
-    def form(self,path,notice=None,session=None,*,training_only=False,peer=None):
+    def form(self,path,notice=None,session=None,*,training_only=False,peer=None,recovery_enabled=False):
         if path=="/attendee/password":
             if session is None:raise ValueError("SESSION_REQUIRED")
             body=('<form class="local-account-form" method="post" action="/attendee/password"><input type="hidden" name="csrf" value="'+escape(session.csrf,quote=True)+'">'
@@ -69,6 +69,7 @@ class LocalAttendeeLogin:
             if create:body+='<label for="confirm">Confirm test passphrase</label><input id="confirm" name="confirm" type="password" required autocomplete="new-password" minlength="15" maxlength="128">'+_pass_control("confirm","confirmation passphrase")
             body+='<button class="button" type="submit">'+("Create test account" if create else "Sign in to test account")+'</button></form>'
             body+=('<a href="/attendee/signin">Already have a test account? Sign in</a>' if create else '<a href="/attendee/create">Create a test account</a>')
+            if not create and recovery_enabled:body+='<p><a href="/attendee/recover">Recover using your saved code</a></p>'
         return layout(path,title,'<p class="notice">Synthetic test only. Use a test- handle and a new synthetic passphrase, never real personal information or a real password.</p>'+body,realm="attendee",status=notice,training_only=training_only)
 
     @staticmethod
@@ -91,7 +92,7 @@ class LocalAttendeeLogin:
         session=self.sessions.get(cookie,peer=handler.client_address[0])
         if path=="/attendee/password" and session is None:return self.redirect(handler,"/attendee/signin",clear=cookie is not None)
         if path!="/attendee/password" and session is not None:return self.redirect(handler,"/attendee")
-        try:page=self.form(path,session=session,training_only=handler.server.training_only,peer=handler.client_address[0])
+        try:page=self.form(path,session=session,training_only=handler.server.training_only,peer=handler.client_address[0],recovery_enabled=getattr(handler.server,"attendee_recovery",None) is not None)
         except ValueError:return handler._json(503,{"code":"UNAVAILABLE"})
         return handler.respond(200,page,"text/html; charset=utf-8",clear_attendee=cookie is not None and session is None)
 
@@ -116,11 +117,11 @@ class LocalAttendeeLogin:
         if path=="/attendee/password":
             if session is None or set(fields)!={"csrf","current","password","confirm"} or not _TOKEN.fullmatch(fields["csrf"]) or not compare_digest(fields["csrf"],session.csrf):
                 return handler._json(403,DENIED)
-            if fields["password"]!=fields["confirm"]:return handler.respond(400,self.form(path,"Passphrases did not match.",session,training_only=handler.server.training_only,peer=handler.client_address[0]),"text/html; charset=utf-8")
+            if fields["password"]!=fields["confirm"]:return handler.respond(400,self.form(path,"Passphrases did not match.",session,training_only=handler.server.training_only,peer=handler.client_address[0],recovery_enabled=getattr(handler.server,"attendee_recovery",None) is not None),"text/html; charset=utf-8")
             try:
                 self.credentials.change_password(session.token,_secret(fields["current"]),_secret(fields["password"]))
             except Exception:
-                return handler.respond(403,self.form(path,"Change not confirmed. Verify before retrying.",session,training_only=handler.server.training_only,peer=handler.client_address[0]),"text/html; charset=utf-8")
+                return handler.respond(403,self.form(path,"Change not confirmed. Verify before retrying.",session,training_only=handler.server.training_only,peer=handler.client_address[0],recovery_enabled=getattr(handler.server,"attendee_recovery",None) is not None),"text/html; charset=utf-8")
             self.sessions.close(cookie,session,peer=handler.client_address[0])
             return self.redirect(handler,"/attendee/signin",clear=True)
         if cookie is not None:return self.redirect(handler,"/attendee" if session else "/attendee/signin",clear=session is None)
@@ -128,13 +129,13 @@ class LocalAttendeeLogin:
         expected={"csrf","handle","password"}|({"confirm"} if create else set())
         if set(fields)!=expected or not self.consume(path,fields["csrf"],peer=handler.client_address[0]):return handler._json(403,DENIED)
         if create and fields["password"]!=fields["confirm"]:
-            return handler.respond(400,self.form(path,"Passphrases did not match.",training_only=handler.server.training_only,peer=handler.client_address[0]),"text/html; charset=utf-8")
+            return handler.respond(400,self.form(path,"Passphrases did not match.",training_only=handler.server.training_only,peer=handler.client_address[0],recovery_enabled=getattr(handler.server,"attendee_recovery",None) is not None),"text/html; charset=utf-8")
         token=None
         try:
             password=_secret(fields["password"])
             if create:
                 self.credentials.create(fields["handle"],password)
-                return handler.respond(200,self.form("/attendee/signin","Synthetic account created. Sign in.",training_only=handler.server.training_only,peer=handler.client_address[0]),"text/html; charset=utf-8")
+                return handler.respond(200,self.form("/attendee/signin","Synthetic account created. Sign in.",training_only=handler.server.training_only,peer=handler.client_address[0],recovery_enabled=getattr(handler.server,"attendee_recovery",None) is not None),"text/html; charset=utf-8")
             token=self.credentials.login(fields["handle"],password)
             secret=self.sessions.open(token,peer=handler.client_address[0])
             return self.redirect(handler,"/attendee",cookie=self.sessions.cookie(secret))
@@ -142,6 +143,6 @@ class LocalAttendeeLogin:
             if token is not None:
                 try:self.credentials.logout(token)
                 except Exception:pass
-            try:page=self.form(path,"Account request not confirmed. Check your test handle and passphrase.",training_only=handler.server.training_only,peer=handler.client_address[0])
+            try:page=self.form(path,"Account request not confirmed. Check your test handle and passphrase.",training_only=handler.server.training_only,peer=handler.client_address[0],recovery_enabled=getattr(handler.server,"attendee_recovery",None) is not None)
             except ValueError:return handler._json(503,{"code":"UNAVAILABLE"})
             return handler.respond(403,page,"text/html; charset=utf-8")
