@@ -32,20 +32,25 @@ class LocalAttendeeLogin:
         self.sessions,self.credentials,self.clock=sessions,credentials,clock
         self.forms={}
 
-    def form_nonce(self,path):
+    def form_nonce(self,path,*,peer=None):
+        peer=self.sessions.peer_key(peer)
         now=self.clock()
         self.forms={k:v for k,v in self.forms.items() if now<v[1]}
         if len(self.forms)>=128:raise ValueError("LOGIN_FORM_LIMIT")
         nonce=secrets.token_urlsafe(32)
-        self.forms[nonce]=(path,now+120)
+        self.forms[nonce]=(path,now+120,peer)
         return nonce
 
-    def consume(self,path,nonce):
+    def consume(self,path,nonce,*,peer=None):
+        try:peer=self.sessions.peer_key(peer)
+        except ValueError:return False
         if type(nonce) is not str or not _TOKEN.fullmatch(nonce):return False
-        row=self.forms.pop(nonce,None)
-        return row is not None and row[0]==path and self.clock()<row[1]
+        row=self.forms.get(nonce)
+        if row is None or row[0]!=path or row[2]!=peer or self.clock()>=row[1]:return False
+        self.forms.pop(nonce)
+        return True
 
-    def form(self,path,notice=None,session=None):
+    def form(self,path,notice=None,session=None,*,training_only=False,peer=None):
         if path=="/attendee/password":
             if session is None:raise ValueError("SESSION_REQUIRED")
             body=('<form class="local-account-form" method="post" action="/attendee/password"><input type="hidden" name="csrf" value="'+escape(session.csrf,quote=True)+'">'
@@ -57,23 +62,18 @@ class LocalAttendeeLogin:
         else:
             create=path=="/attendee/create"
             title="Create synthetic attendee account" if create else "Attendee test sign-in"
-            nonce=self.form_nonce(path)
+            nonce=self.form_nonce(path,peer=peer)
             body=('<form class="local-account-form" method="post" action="'+path+'"><input type="hidden" name="csrf" value="'+escape(nonce,quote=True)+'">'
                   '<label for="handle">Synthetic account handle</label><input id="handle" name="handle" required maxlength="37" placeholder="test-yourhandle" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="handle-help"><p id="handle-help" class="form-help">Use a test- handle, not real contact information.</p>'
                   '<label for="password">Test passphrase</label><input id="password" name="password" type="password" required minlength="15" maxlength="128" autocomplete="'+("new-password" if create else "current-password")+'" aria-describedby="passphrase-help"><p id="passphrase-help" class="form-help">Use 15–128 characters.</p>'+_pass_control("password","passphrase"))
             if create:body+='<label for="confirm">Confirm test passphrase</label><input id="confirm" name="confirm" type="password" required autocomplete="new-password" minlength="15" maxlength="128">'+_pass_control("confirm","confirmation passphrase")
             body+='<button class="button" type="submit">'+("Create test account" if create else "Sign in to test account")+'</button></form>'
             body+=('<a href="/attendee/signin">Already have a test account? Sign in</a>' if create else '<a href="/attendee/create">Create a test account</a>')
-        return layout(path,title,'<p class="notice">Synthetic test only. Use a test- handle and a new synthetic passphrase, never real personal information or a real password.</p>'+body,realm="attendee",status=notice)
+        return layout(path,title,'<p class="notice">Synthetic test only. Use a test- handle and a new synthetic passphrase, never real personal information or a real password.</p>'+body,realm="attendee",status=notice,training_only=training_only)
 
     @staticmethod
     def _local(handler,*,post=False):
-        h=handler.headers;origin=handler.server.public_origin
-        return (handler.server.secure and handler.client_address[0]=="127.0.0.1"
-                and h.get_all("Host")==[origin.removeprefix("https://")]
-                and all(h.get_all(key) is None for key in ("Authorization","Forwarded","X-Forwarded-For","X-Forwarded-Proto","Transfer-Encoding"))
-                and (not post or h.get_all("Origin")==[origin])
-                and len(h.get_all("Cookie",[]))<=1)
+        return handler.server.attendee_request_allowed(handler,post=post)
 
     @staticmethod
     def redirect(handler,path,*,cookie=None,clear=False):
@@ -88,10 +88,10 @@ class LocalAttendeeLogin:
     def get(self,handler):
         if not self._local(handler):return handler._json(403,DENIED)
         path=handler.path;cookie=handler.headers.get("Cookie")
-        session=self.sessions.get(cookie)
+        session=self.sessions.get(cookie,peer=handler.client_address[0])
         if path=="/attendee/password" and session is None:return self.redirect(handler,"/attendee/signin",clear=cookie is not None)
         if path!="/attendee/password" and session is not None:return self.redirect(handler,"/attendee")
-        try:page=self.form(path,session=session)
+        try:page=self.form(path,session=session,training_only=handler.server.training_only,peer=handler.client_address[0])
         except ValueError:return handler._json(503,{"code":"UNAVAILABLE"})
         return handler.respond(200,page,"text/html; charset=utf-8",clear_attendee=cookie is not None and session is None)
 
@@ -110,38 +110,38 @@ class LocalAttendeeLogin:
     def post(self,handler):
         if not self._local(handler,post=True):return handler._json(403,DENIED)
         path=handler.path;cookie=handler.headers.get("Cookie")
-        session=self.sessions.get(cookie)
+        session=self.sessions.get(cookie,peer=handler.client_address[0])
         try:fields=self._fields(handler)
         except (ValueError,OSError):return handler._json(400,{"code":"INVALID_FORM"})
         if path=="/attendee/password":
             if session is None or set(fields)!={"csrf","current","password","confirm"} or not _TOKEN.fullmatch(fields["csrf"]) or not compare_digest(fields["csrf"],session.csrf):
                 return handler._json(403,DENIED)
-            if fields["password"]!=fields["confirm"]:return handler.respond(400,self.form(path,"Passphrases did not match.",session),"text/html; charset=utf-8")
+            if fields["password"]!=fields["confirm"]:return handler.respond(400,self.form(path,"Passphrases did not match.",session,training_only=handler.server.training_only,peer=handler.client_address[0]),"text/html; charset=utf-8")
             try:
                 self.credentials.change_password(session.token,_secret(fields["current"]),_secret(fields["password"]))
             except Exception:
-                return handler.respond(403,self.form(path,"Change not confirmed. Verify before retrying.",session),"text/html; charset=utf-8")
-            self.sessions.close(cookie,session)
+                return handler.respond(403,self.form(path,"Change not confirmed. Verify before retrying.",session,training_only=handler.server.training_only,peer=handler.client_address[0]),"text/html; charset=utf-8")
+            self.sessions.close(cookie,session,peer=handler.client_address[0])
             return self.redirect(handler,"/attendee/signin",clear=True)
         if cookie is not None:return self.redirect(handler,"/attendee" if session else "/attendee/signin",clear=session is None)
         create=path=="/attendee/create"
         expected={"csrf","handle","password"}|({"confirm"} if create else set())
-        if set(fields)!=expected or not self.consume(path,fields["csrf"]):return handler._json(403,DENIED)
+        if set(fields)!=expected or not self.consume(path,fields["csrf"],peer=handler.client_address[0]):return handler._json(403,DENIED)
         if create and fields["password"]!=fields["confirm"]:
-            return handler.respond(400,self.form(path,"Passphrases did not match."),"text/html; charset=utf-8")
+            return handler.respond(400,self.form(path,"Passphrases did not match.",training_only=handler.server.training_only,peer=handler.client_address[0]),"text/html; charset=utf-8")
         token=None
         try:
             password=_secret(fields["password"])
             if create:
                 self.credentials.create(fields["handle"],password)
-                return handler.respond(200,self.form("/attendee/signin","Synthetic account created. Sign in."),"text/html; charset=utf-8")
+                return handler.respond(200,self.form("/attendee/signin","Synthetic account created. Sign in.",training_only=handler.server.training_only,peer=handler.client_address[0]),"text/html; charset=utf-8")
             token=self.credentials.login(fields["handle"],password)
-            secret=self.sessions.open(token)
+            secret=self.sessions.open(token,peer=handler.client_address[0])
             return self.redirect(handler,"/attendee",cookie=self.sessions.cookie(secret))
         except Exception:
             if token is not None:
                 try:self.credentials.logout(token)
                 except Exception:pass
-            try:page=self.form(path,"Account request not confirmed. Check your test handle and passphrase.")
+            try:page=self.form(path,"Account request not confirmed. Check your test handle and passphrase.",training_only=handler.server.training_only,peer=handler.client_address[0])
             except ValueError:return handler._json(503,{"code":"UNAVAILABLE"})
             return handler.respond(403,page,"text/html; charset=utf-8")

@@ -79,3 +79,10 @@ figcaption { margin-top: .5rem; overflow-wrap: anywhere; }
 .local-account-form .form-help { margin: -.25rem 0 .2rem; font-size: .9rem; color: var(--muted); }
 .local-account-form .password-toggle { justify-self: start; min-height: 2.75rem; font: inherit; color: var(--ink); background: #fff; border: 1px solid var(--muted); border-radius: .4rem; padding: .4rem .75rem; }
 .local-account-form .password-toggle[hidden] { display: none; }
+
+/* Selected training mode only: concise sections and no misleading Staff links. */
+body[data-mode="training"] .page { max-width: 48rem; }
+body[data-mode="training"] .page > section { background: white; border: 1px solid var(--border); border-radius: .75rem; padding: clamp(1rem, 4vw, 1.5rem); margin: 1rem 0; }
+body[data-mode="training"] .page > section > h2 { margin-top: 0; }
+body[data-mode="training"] .page article + article { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 1rem; }
+body[data-mode="training"] .local-account-form { margin-top: 1.25rem; }

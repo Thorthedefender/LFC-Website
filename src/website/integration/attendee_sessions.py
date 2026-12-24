@@ -4,6 +4,7 @@ from hashlib import sha256
 from threading import RLock
 from time import time
 import secrets,re
+from ipaddress import IPv4Address
 from lfc_foundation.security import SecretValue
 from lfc_foundation.values import new_id
 from .registration import RegistrationClient
@@ -25,20 +26,29 @@ class AttendeeSession:
     lock:RLock=field(default_factory=RLock,repr=False)
     # Only transient form references, no owning profile/payment/badge record.
     hold_ids:list=field(default_factory=list)
+    peer:str|None=field(default=None,repr=False)
 
     def bind(self,fields=None):
         return {"session":self.reg_session.reveal_text(),**(fields or {})}
 
 
 class AttendeeSessions:
-    def __init__(self,client:RegistrationClient,*,profile,clock=time,credentials=None):
+    def __init__(self,client:RegistrationClient,*,profile,clock=time,credentials=None,require_peer=False):
         if profile!="test" or type(client) is not RegistrationClient:raise ValueError("TEST_ATTENDEE_SESSION_REQUIRED")
         if credentials is not None and type(credentials) is not LocalCredentialClient:raise ValueError("TEST_LOCAL_CREDENTIALS_REQUIRED")
+        if type(require_peer) is not bool or (require_peer and credentials is None):raise ValueError("EXPLICIT_TEST_PEER_REQUIRED")
         self.credentials=credentials
+        self.require_peer=require_peer
         self.client,self.clock=client,clock;self._entries={};self._lock=RLock()
 
-    def open(self,token):
+    def peer_key(self,peer):
+        if not self.require_peer:return None
+        if type(peer) is not str or str(IPv4Address(peer))!=peer:raise ValueError("EXACT_PEER_REQUIRED")
+        return peer
+
+    def open(self,token,*,peer=None):
         """Trusted synthetic verified token bootstrap; not a public login endpoint."""
+        peer=self.peer_key(peer)
         if self.client.command(token,"onboard",{}).get("state")!="verified":raise ValueError("ACCOUNT_DENIED")
         result=self.client.command(token,"session-open",{})
         if (set(result)!={"session","expires_at_epoch"} or type(result["session"]) is not str
@@ -50,7 +60,7 @@ class AttendeeSessions:
         with self._lock:
             self._entries={k:v for k,v in self._entries.items() if v.expires>now}
             if len(self._entries)>=100:raise ValueError("SESSION_LIMIT")
-            self._entries[sha256(secret.encode()).hexdigest()]=AttendeeSession(token,SecretValue(result["session"].encode()),secrets.token_urlsafe(32),expires)
+            self._entries[sha256(secret.encode()).hexdigest()]=AttendeeSession(token,SecretValue(result["session"].encode()),secrets.token_urlsafe(32),expires,peer=peer)
         return secret
 
     @staticmethod
@@ -58,23 +68,31 @@ class AttendeeSessions:
         if not re.fullmatch(r"[A-Za-z0-9_-]{43}",secret):raise ValueError("INVALID_SESSION")
         return f"{COOKIE}={secret}; Secure; HttpOnly; SameSite=Strict; Path=/attendee; Max-Age=300"
 
-    def get(self,cookie):
+    def get(self,cookie,*,peer=None):
+        try:peer=self.peer_key(peer)
+        except ValueError:return None
         if type(cookie) is not str or not re.fullmatch(COOKIE+r"=[A-Za-z0-9_-]{43}",cookie):return None
         key=sha256(cookie.split("=",1)[1].encode()).hexdigest()
         with self._lock:
             session=self._entries.get(key)
             if not session or session.expires<=int(self.clock()):
                 self._entries.pop(key,None);return None
-            return session
+            return session if session.peer==peer else None
 
-    def drop(self,cookie):
-        if type(cookie) is not str or not re.fullmatch(COOKIE+r"=[A-Za-z0-9_-]{43}",cookie):return
+    def drop(self,cookie,*,peer=None):
+        try:peer=self.peer_key(peer)
+        except ValueError:return False
+        if type(cookie) is not str or not re.fullmatch(COOKIE+r"=[A-Za-z0-9_-]{43}",cookie):return False
         key=sha256(cookie.split("=",1)[1].encode()).hexdigest()
-        with self._lock:self._entries.pop(key,None)
+        with self._lock:
+            session=self._entries.get(key)
+            if session is None or session.peer!=peer:return False
+            self._entries.pop(key)
+            return True
 
-    def close(self,cookie,session):
+    def close(self,cookie,session,*,peer=None):
         # Local revocation remains effective even if upstream close is unavailable.
-        self.drop(cookie)
+        if self.get(cookie,peer=peer) is not session or not self.drop(cookie,peer=peer):return
         try:self.client.command(session.token,"session-close",session.bind())
         except Exception:pass
         if self.credentials is not None:

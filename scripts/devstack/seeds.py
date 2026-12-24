@@ -70,12 +70,12 @@ class Fixture:
         return SubjectBinding(self.mapping[subject],"staff",True) if issuer==self.rt.issuer and subject in self.mapping else None
     def inspect(self,token):
         claims=self.attendee_issuer.inspect(token);claims["lfc_account_verified"]=True;return claims
-    def seed_reg(self,staff_client):
+    def seed_reg(self,staff_client,*,free_training=False):
         with LocalStore(StoreConfig(self.reg_root,"LFC-Reg-System","test")) as store:
             reg_migrate(store);RegRepository(store).refresh_event(self.reg_scope,staff_client,"2027-01-15T00:00:00.000Z")
             admin=CatalogAdmin(store,self.rt,self.ri,CatalogStaffDirectory(self.rt.issuer,self.subjects[0],self.actors[0]),(Grant(self.actors[0],"staff",self.org,self.event,"reg.catalog.manage","allow",self.now+1000),),clock=self.clock)
             pool,tier=new_id(),new_id();token=self.reg_tokens[0].reveal_text()
             assert admin.pool(token,self.reg_scope,pool,"Synthetic admission",20)=="created"
-            assert admin.tier(token,self.reg_scope,tier,pool,"Demo weekend pass",1000,"2027-01-01T00:00:00.000Z","2027-02-01T00:00:00.000Z","verified-attendee")=="created"
+            assert admin.tier(token,self.reg_scope,tier,pool,"Demo weekend pass",0 if free_training else 1000,"2027-01-01T00:00:00.000Z","2027-02-01T00:00:00.000Z","verified-attendee")=="created"
             admin.fee_policy(token,self.reg_scope,1,0,0)
     def attendee_token(self):return secret(self.attendee_issuer.issue(new_id(),"reg.attendee.read-self reg.order.read-self").access)

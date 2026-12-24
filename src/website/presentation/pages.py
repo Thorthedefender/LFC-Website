@@ -4,11 +4,16 @@ from html import escape
 PUBLIC_ROUTES = {"/": "Home", "/schedule": "Schedule", "/about": "About LFC", "/registration": "Tickets", "/news": "News", "/vendors": "Vendors", "/panels": "Panels", "/search": "Search"}
 
 
-def layout(path, title, content, *, realm="public", status=None):
+def layout(path, title, content, *, realm="public", status=None, training_only=False):
     if realm not in ("public","staff","attendee"):
         raise ValueError("Invalid realm")
     links="".join('<li><a href="'+route+'"'+(' aria-current="page"' if path==route else '')+'>'+label+'</a></li>'
                   for route,label in PUBLIC_ROUTES.items()) if realm=="public" else '<li><a href="/">Public home</a></li>'
+    if training_only:
+        links="".join('<li><a href="'+route+'"'+(' aria-current="page"' if path==route else '')+'>'+label+'</a></li>'
+                      for route,label in (("/","Training home"),("/registration","Free tickets"),("/attendee","My account")))
+    account_nav="" if training_only else '<nav class="account-links" aria-label="Account access"><a href="/attendee">Attendee access</a><a href="/staff">Staff access</a></nav>'
+    mode="training" if training_only else "standard"
     nav=f'<nav aria-label="Primary" id="primary-navigation"><ul>{links}</ul></nav>'
     alert="" if status is None else '<p class="notice" role="status">'+escape(status)+'</p>'
     return f"""<!DOCTYPE html>
@@ -17,10 +22,10 @@ def layout(path, title, content, *, realm="public", status=None):
 <title>{escape(title)} | Louisiana Furry Convention</title>
 <meta name="description" content="{escape(title,quote=True)} — Louisiana Furry Convention development preview">
 <link rel="stylesheet" href="/assets/theme.css"><script type="module" src="/assets/navigation.mjs"></script></head>
-<body data-realm="{realm}">
+<body data-realm="{realm}" data-mode="{mode}">
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header"><div class="brand"><a href="/">LFC</a><span>Louisiana Furry Convention</span></div>{nav}
-<nav class="account-links" aria-label="Account access"><a href="/attendee">Attendee access</a><a href="/staff">Staff access</a></nav></header>
+{account_nav}</header>
 <main id="main" tabindex="-1"><div class="page"><p class="eyebrow">Development preview</p>
 <h1>{escape(title)}</h1>{alert}{content}</div></main>
 <footer><p>Louisiana Furry Convention, LLC · Development preview. Event details and branding pending owner acceptance.</p></footer>

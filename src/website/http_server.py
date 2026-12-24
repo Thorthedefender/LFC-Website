@@ -76,6 +76,23 @@ class LocalServer(HTTPServer):
             try:self.configure_tls(tls)
             except BaseException:self.server_close();raise
 
+    training_only=False
+
+    def attendee_peer_allowed(self,address):
+        return address=="127.0.0.1"
+
+    def attendee_request_allowed(self,handler,*,post=False):
+        headers=handler.headers
+        origin=self.public_origin
+        origins=headers.get_all("Origin",[])
+        return (self.secure and self.attendee_peer_allowed(handler.client_address[0])
+                and headers.get_all("Host")==[origin.removeprefix("https://")]
+                and not any(name.lower().startswith("x-forwarded-") for name in headers.keys())
+                and all(headers.get_all(name) is None for name in ("Authorization","Proxy-Authorization","Forwarded",
+                    "X-LFC-Reg-Proof","Transfer-Encoding","Content-Encoding","Expect","Upgrade"))
+                and (origins==[origin] if post else origins in ([],[origin]))
+                and len(headers.get_all("Cookie",[]))<=1)
+
     @property
     def listener_address(self):return "127.0.0.1"
 
@@ -132,9 +149,9 @@ class Handler(BaseHTTPRequestHandler):
         if login is not None and self.path=="/attendee" and cookie is None:
             return login.redirect(self,"/attendee/signin") if login._local(self) else self._json(403,{"code":"DENIED"})
         if cookie is not None and (self.path=="/attendee" or self.path.startswith("/attendee/")):
-            if not self.server.secure or self.server.attendee_sessions is None or len(self.headers.get_all("Cookie",[]))!=1:
+            if self.server.attendee_sessions is None or len(self.headers.get_all("Cookie",[]))!=1 or not self.server.attendee_request_allowed(self):
                 return self._json(403,{"code":"DENIED"})
-            session=self.server.attendee_sessions.get(cookie)
+            session=self.server.attendee_sessions.get(cookie,peer=self.client_address[0])
             if session is None:
                 if login is not None and login._local(self):return login.redirect(self,"/attendee/signin",clear=True)
                 return self.respond(403,restricted_page(self.path),"text/html; charset=utf-8")
@@ -145,13 +162,13 @@ class Handler(BaseHTTPRequestHandler):
                     if not match:return self._json(404,{"code":"NOT_FOUND"})
                     value=self.server.registration.receipt(session.token,session.reg_session,match.group(1))
                     lines=self.server.registration.command(session.token,"order-lines",session.bind({"order_id":match.group(1)}))
-                    page=receipt_page(value,lines,session)
+                    page=receipt_page(value,lines,session,training_only=self.server.training_only)
                 return self.respond(200,page,"text/html; charset=utf-8")
             except Exception:
                 # Owning access may have expired or been revoked on another
                 # device. Never loop a stale local cookie back into login.
                 if login is not None and login._local(self):
-                    self.server.attendee_sessions.drop(cookie)
+                    self.server.attendee_sessions.drop(cookie,peer=self.client_address[0])
                     return login.redirect(self,"/attendee/signin",clear=True)
                 return self.respond(503,restricted_page(self.path),"text/html; charset=utf-8")
         if cookie is not None:
@@ -214,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(200,page,"text/html; charset=utf-8")
         if self.path=="/registration":
             if self.server.registration is None:return self.respond(503,layout_unavailable_registration(),"text/html; charset=utf-8")
-            try:return self.respond(200,catalog_page(self.server.registration.catalog()),"text/html; charset=utf-8")
+            try:return self.respond(200,catalog_page(self.server.registration.catalog(),training_only=self.server.training_only),"text/html; charset=utf-8")
             except Exception:return self.respond(503,layout_unavailable_registration(),"text/html; charset=utf-8")
         if self.path=="/robots.txt":
             # Whole development preview remains noindex and disallowed until owner approves production.
@@ -325,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
             catalog=self.server.registration.catalog()
             profile=self.server.registration.command(session.token,"profile-current",session.bind())
             if profile.get("profile"):session.profile_id=profile["profile"]["attendee_id"]
-            return account_page(session,history,catalog,profile,notice=notice,local_credentials=self.server.attendee_login is not None)
+            return account_page(session,history,catalog,profile,notice=notice,local_credentials=self.server.attendee_login is not None,training_only=self.server.training_only)
 
     def staff_post(self,section):
         if (not self.server.secure or self.server.staff_sessions is None or self.server.staff_sessions.console is None
@@ -418,6 +435,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:return self._json(503,{"code":"UNAVAILABLE"})
 
     def do_POST(self):
+        if self.command!="POST":return self._json(405,{"code":"METHOD_DENIED"})
         if self.server.attendee_login is not None and self.path in LOCAL_LOGIN_ROUTES:return self.server.attendee_login.post(self)
         if self.path in ("/staff/editorial","/staff/media-upload"):return self.editor_post()
         if self.path=="/staff/logout":
@@ -445,10 +463,10 @@ class Handler(BaseHTTPRequestHandler):
         if staff_route and staff_route.group(1)!="operations":return self.staff_post(staff_route.group(1))
         route=re.fullmatch(r"/attendee/(profile|profile-change|consent|privacy|reserve|checkout|test-payment|badge|order-badge|order-cancel|new-cart|logout)",self.path)
         if not route:return self._json(405,{"code":"METHOD_DENIED"})
-        if (not self.server.secure or self.server.attendee_sessions is None or self.headers.get("Authorization") is not None
-            or len(self.headers.get_all("Cookie",[]))!=1 or self.headers.get("Origin")!=f"https://127.0.0.1:{self.server.server_port}"):
+        if (self.command!="POST" or self.server.attendee_sessions is None or len(self.headers.get_all("Cookie",[]))!=1
+            or not self.server.attendee_request_allowed(self,post=True)):
             return self._json(403,{"code":"DENIED"})
-        cookie=self.headers.get("Cookie");session=self.server.attendee_sessions.get(cookie)
+        cookie=self.headers.get("Cookie");session=self.server.attendee_sessions.get(cookie,peer=self.client_address[0])
         if session is None:return self._json(403,{"code":"DENIED"})
         try:
             if (len(self.headers.get_all("Content-Length",[]))!=1 or self.headers.get("Transfer-Encoding") is not None
@@ -460,15 +478,18 @@ class Handler(BaseHTTPRequestHandler):
             fields=parse_qs(raw.decode("utf-8"),keep_blank_values=True,strict_parsing=True,max_num_fields=8)
             if any(len(v)!=1 for v in fields.values()):raise ValueError
             action=route.group(1)
+            if self.server.training_only and action=="reserve":
+                tier=fields.get("tier_id",[])
+                if len(tier)!=1 or not any(row["tier_id"]==tier[0] and row["price_minor"]==0 for row in self.server.registration.catalog()["tiers"]):raise ValueError("FREE_TRAINING_TIER_REQUIRED")
             result=dispatch(self.server.registration,session,action,{k:v[0] for k,v in fields.items()})
         except ValueError:return self._json(400,{"code":"INVALID_FORM"})
         except Exception:return self.respond(503,layout("/attendee","Request outcome unavailable","<p>Do not assume the transaction succeeded. Reload your Registration history before retrying.</p>",realm="attendee"),"text/html; charset=utf-8")
         if route.group(1)=="logout":
-            self.server.attendee_sessions.close(cookie,session)
+            self.server.attendee_sessions.close(cookie,session,peer=self.client_address[0])
             if self.server.attendee_login is not None:return self.server.attendee_login.redirect(self,"/attendee/signin",clear=True)
             return self.respond(200,restricted_page("/attendee"),"text/html; charset=utf-8",clear_attendee=True)
         try:
-            page=badge_page(result) if route.group(1) in ("badge","order-badge") else self.attendee_page(session,result)
+            page=badge_page(result,training_only=self.server.training_only) if route.group(1) in ("badge","order-badge") else self.attendee_page(session,result)
             return self.respond(200,page,"text/html; charset=utf-8")
         except Exception:return self.respond(503,layout("/attendee","Request outcome unavailable","<p>Reload your Registration history before retrying.</p>",realm="attendee"),"text/html; charset=utf-8")
     do_PUT=do_DELETE=do_PATCH=do_HEAD=do_POST
