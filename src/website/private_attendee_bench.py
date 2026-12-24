@@ -39,6 +39,11 @@ class PrivateAttendeeBinding:
 
 
 class PrivateAttendeeHandler(Handler):
+    gets,posts=GETS,POSTS
+
+    def cookie_allowed(self,path):
+        return path=="/attendee" or path.startswith("/attendee/")
+
     server_version="LFC-Website-Private-Training"
 
     def handle_expect_100(self):
@@ -61,10 +66,10 @@ class PrivateAttendeeHandler(Handler):
         if parts.query or parts.scheme or parts.netloc or parts.fragment:return deny()
         if self.command=="GET":
             if self.headers.get_all("Content-Length") is not None:return deny()
-            if path not in GETS and path not in self.server.assets and not ORDER.fullmatch(path):
+            if path not in self.gets and path not in self.server.assets and not ORDER.fullmatch(path):
                 return deny(404)
-        elif path not in POSTS:return deny(404)
-        if self.headers.get_all("Cookie") is not None and not (path=="/attendee" or path.startswith("/attendee/")):
+        elif path not in self.posts:return deny(404)
+        if self.headers.get_all("Cookie") is not None and not self.cookie_allowed(path):
             return deny()
         return True
 
@@ -81,9 +86,10 @@ class PrivateAttendeeServer(LocalServer):
     """Bounded peer-allowlisted native Website account site, no Staff realm."""
 
     training_only=True
+    binding_type=PrivateAttendeeBinding
 
     def __init__(self,binding,port,runtime,tls,assets=None,store_root=None,*,registration,attendee_sessions,attendee_login):
-        if (type(binding) is not PrivateAttendeeBinding or type(runtime) is not WebsiteRuntime
+        if (type(binding) is not self.binding_type or type(runtime) is not WebsiteRuntime
                 or runtime.profile!="test" or type(tls) is not TlsServerPolicy or tls.minimum_version!="1.3"
                 or type(port) is not int or not (port==0 or 1024<=port<=65535)
                 or type(registration) is not RegistrationClient or type(attendee_sessions) is not AttendeeSessions

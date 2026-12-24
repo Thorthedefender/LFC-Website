@@ -1,6 +1,6 @@
 # LFC-Website
 
-Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.35 ([Transaction 011.25](docs/transactions/011.25-PRIVATE_ATTENDEE_TRAINING_BENCH.md), separate bounded private attendee training Website, peer-bound browser sessions and cleaner free-account UI; exact F65/Staff36/Reg30 runtime unchanged). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
+Louisiana Furry Convention, LLC's **one unified website** for public/attendees and authenticated staff. Development 0.1.0-dev.36 ([Transaction 011.26](docs/transactions/011.26-PRIVATE_COMBINED_ACCOUNT_SITE.md), explicit private combined attendee and invited Staff self-account Website; exact Staff37/Reg31 common runtime, separate peer-bound proofs and MFA. Foundation selected host integration remains separate). Prior development 0.1.0-dev.35 ([Transaction 011.25](docs/transactions/011.25-PRIVATE_ATTENDEE_TRAINING_BENCH.md), separate bounded private attendee training Website, peer-bound browser sessions and cleaner free-account UI; exact F65/Staff36/Reg30 runtime unchanged). This is an independently runnable LFC-owned presentation runtime, not a registration or staff authority and not a completed site.
 
 ## Build and test locally
 

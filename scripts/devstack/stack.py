@@ -43,7 +43,8 @@ from .http import FixtureHandler,FixtureLogin
 
 def url(s):return f"https://127.0.0.1:{s.server_port}"
 @contextmanager
-def stack(assets, *, public_bench=False, local_accounts=False, private_bench=False):
+def stack(assets, *, public_bench=False, local_accounts=False, private_bench=False, staff_browser=False):
+    if staff_browser and not (private_bench and local_accounts):raise ValueError("PRIVATE_ACCOUNT_SITE_REQUIRED")
     if private_bench and not local_accounts:raise ValueError("LOCAL_ACCOUNTS_REQUIRED")
     with tempfile.TemporaryDirectory(prefix="lfc-demo-") as directory, ExitStack() as cleanup:
         root=Path(directory);f=Fixture(root)
@@ -105,13 +106,21 @@ def stack(assets, *, public_bench=False, local_accounts=False, private_bench=Fal
             from website.public_bench import PublicBenchBinding, PublicBenchServer
             published=serve(PublicBenchServer(PublicBenchBinding("127.0.0.1", ("127.0.0.1",), loopback_probe=True),
                 0,runtime,tls,assets,f.web_root,staff_public=web.staff_public,registration=reg))
-        private=None
+        private=None;browser_fixture=None
         if private_bench:
             from website.private_attendee_bench import PrivateAttendeeBinding, PrivateAttendeeServer
             private_sessions=AttendeeSessions(reg,profile="test",clock=f.clock,credentials=credential_client,require_peer=True)
             private_login=LocalAttendeeLogin(private_sessions,credential_client,profile="test")
-            private=serve(PrivateAttendeeServer(PrivateAttendeeBinding("127.0.0.1",("127.0.0.1",),loopback_probe=True),
-                0,runtime,tls,assets,f.web_root,registration=reg,attendee_sessions=private_sessions,attendee_login=private_login))
+            if staff_browser:
+                from .staff_browser import fixture as staff_account_fixture
+                from website.private_training_site import PrivateTrainingBinding,PrivateTrainingServer
+                staff_login,browser_fixture=staff_account_fixture(f,tls,client_tls,serve)
+                private=serve(PrivateTrainingServer(PrivateTrainingBinding("127.0.0.1",("127.0.0.1",),loopback_probe=True),
+                    0,runtime,tls,assets,f.web_root,registration=reg,attendee_sessions=private_sessions,attendee_login=private_login,
+                    staff_account_login=staff_login))
+            else:
+                private=serve(PrivateAttendeeServer(PrivateAttendeeBinding("127.0.0.1",("127.0.0.1",),loopback_probe=True),
+                    0,runtime,tls,assets,f.web_root,registration=reg,attendee_sessions=private_sessions,attendee_login=private_login))
         # Developer-only handoff files, confined to the private disposable fixture root.
         from json import dumps
         win_cfg=root/"windows-fixture.json"
@@ -122,4 +131,4 @@ def stack(assets, *, public_bench=False, local_accounts=False, private_bench=Fal
             fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
             with os.fdopen(fd,"wb") as file:file.write(secret.reveal_bytes())
             proofs[role]=path
-        yield {"private_bench_url":url(private) if private else None,"private_bench":private,"public_bench_url":url(published) if published else None,"public_bench":published,"windows_config":win_cfg,"windows_proofs":proofs,"url":url(web),"ca":cert,"codes":web.fixture_login.codes,"org":f.org,"event":f.event,"staff_public":url(public),"staff_console":url(gateway),"staff_logistics":url(operations)}
+        yield {"staff_browser_fixture":browser_fixture,"private_bench_url":url(private) if private else None,"private_bench":private,"public_bench_url":url(published) if published else None,"public_bench":published,"windows_config":win_cfg,"windows_proofs":proofs,"url":url(web),"ca":cert,"codes":web.fixture_login.codes,"org":f.org,"event":f.event,"staff_public":url(public),"staff_console":url(gateway),"staff_logistics":url(operations)}
