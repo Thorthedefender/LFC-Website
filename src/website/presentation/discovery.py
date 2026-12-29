@@ -20,15 +20,21 @@ def records(store,staff_public):
     result=list(STATIC)
     unavailable=False
     if staff_public is not None:
-        for scope in staff_public.scopes:
+        for index,scope in enumerate(staff_public.scopes):
             try:program=staff_public.projection(scope)
             except Exception:unavailable=True;continue
-            for row in program["items"]:
-                result.append(("/schedule",row["title"],row["summary"]))
-            try:
-                vendors=staff_public.projection(scope,"vendors")
-                for row in vendors["vendors"]:result.append(("/vendors",row["name"],row["kind"]))
-            except Exception:unavailable=True
+            # Existing generic schedule/vendor routes resolve only the first
+            # configured event. Secondary editorial pages have scoped routes,
+            # but do not advertise secondary listings under the wrong event.
+            if index == 0:
+                for row in program["items"]:
+                    result.append(("/schedule",row["title"],row["summary"]))
+                try:
+                    vendors=staff_public.projection(scope,"vendors")
+                    for row in vendors["vendors"]:result.append(("/vendors",row["name"],row["kind"]))
+                except Exception:unavailable=True
+            else:
+                unavailable=True
             if store is not None and verify_schema(store):
                 rows=store.connection.execute("SELECT p.slug,r.title,r.body FROM editorial_pages p JOIN editorial_revisions r "
                     "ON p.id=r.page_id AND p.published_revision=r.revision AND p.org_id=r.org_id AND p.event_id=r.event_id "
@@ -44,14 +50,23 @@ def search_page(query,entries,partial):
     q=query.strip().casefold()
     form='<form method="get" action="/search"><label for="query">Search public content</label><input id="query" name="q" maxlength="100" value="'+escape(query,quote=True)+'"><button class="button" type="submit">Search</button></form>'
     items=[]
+    matches=0
     if q:
         for path,title,body in entries:
             if q in title.casefold() or q in body.casefold():
+                matches+=1
+                if len(items)>=50:continue
                 snippet=body[:180]
                 items.append('<article><h2><a href="'+escape(path,quote=True)+'">'+escape(title)+'</a></h2><p>'+escape(snippet)+('</p>' if len(body)<=180 else '…</p>')+'</article>')
-            if len(items)>=50:break
-    contents=form+'<section aria-label="Public search results">'+(''.join(items) if items else '<p>'+("No matching published content." if q else "Enter a public search term.")+'</p>')+'</section>'
-    return layout("/search","Public search",contents,status="Some public sources unavailable." if partial else "Public content only")
+    count=""
+    if matches:
+        noun="result" if matches==1 else "results"
+        message=(f"Showing all {matches} matching indexed {noun}." if len(items)==matches
+                 else f"Showing {len(items)} of {matches} matching indexed results.")
+        count='<p role="status">'+message+'</p>'
+    contents=form+count+'<section aria-label="Public search results">'+(''.join(items) if items else '<p>'+("No matching indexed published content." if q else "Enter a public search term.")+'</p>')+'</section>'
+    return layout("/search","Public search",contents,status="Some public content unavailable or omitted." if partial else "Public content only")
+
 
 
 def sitemap(origin,entries):
