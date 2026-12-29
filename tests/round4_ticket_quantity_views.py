@@ -19,9 +19,10 @@ def tier(name, remaining, price=0):
     return {"name":name,"remaining":remaining,"price_minor":price,
             "tier_id":"11111111-1111-4111-8111-111111111111"}
 
-def page(tiers, *, training=True):
+def page(tiers, *, training=True, profile=True):
     session=SimpleNamespace(csrf="synthetic-form-value", order_id=None, hold_ids=[])
-    return account_page(session,{"orders":[]},{"tiers":tiers},{"profile":None},training_only=training)
+    current={"attendee_id":"22222222-2222-4222-8222-222222222222","revision":1,"display_name":"Synthetic attendee"} if profile else None
+    return account_page(session,{"orders":[]},{"tiers":tiers},{"profile":current},training_only=training)
 
 class TicketQuantityViews(unittest.TestCase):
     def test_small_remaining_caps_quantity(self):
