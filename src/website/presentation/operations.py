@@ -14,16 +14,37 @@ def schedule_page(view,room="",zone="America/Chicago"):
     if zone not in ZONES or type(room) is not str or len(room)>100:raise ValueError("INVALID_FILTER")
     rooms=sorted({item["room"] for item in view["items"]})
     if room and room not in rooms:raise ValueError("INVALID_ROOM")
-    def stamp(v):return parse_timestamp(v).astimezone(ZoneInfo(zone)).strftime("%Y-%m-%d %H:%M %Z")
-    filter_links=['<li><a href="/schedule?'+escape(urlencode({"zone":zone}),quote=True)+'">All rooms</a></li>']
-    for r in rooms:filter_links.append('<li><a href="/schedule?'+escape(urlencode({"room":r,"zone":zone}),quote=True)+'">'+escape(r)+'</a></li>')
-    zone_links=" ".join('<a href="/schedule?'+escape(urlencode({"room":room,"zone":z}),quote=True)+'">'+escape(z)+'</a>' for z in sorted(ZONES))
-    rows=[]
-    for item in view["items"]:
-        if room and item["room"]!=room:continue
-        rows.append('<article><h2>'+escape(item["title"])+'</h2><p>'+escape(item["summary"])+'</p><p><strong>Room:</strong> '+escape(item["room"])+'</p><p>'+escape(stamp(item["starts_at"]))+' to '+escape(stamp(item["ends_at"]))+'</p></article>')
-    contents='<p>'+escape(view["event_label"])+'</p><p>'+escape(stamp(view["starts_at"]))+' to '+escape(stamp(view["ends_at"]))+'</p><p>Times shown in '+escape(zone)+'. '+zone_links+'</p><nav aria-label="Filter by room"><ul>'+''.join(filter_links)+'</ul></nav>'
-    contents+='<section aria-label="Published schedule" class="cards">'+(''.join(rows) if rows else '<p>No published sessions currently available.</p>')+'</section>'
+    local_zone=ZoneInfo(zone)
+    def stamp(v):
+        return parse_timestamp(v).astimezone(local_zone).strftime("%Y-%m-%d %H:%M %Z")
+    def time_element(v):
+        return '<time datetime="'+escape(v,quote=True)+'">'+escape(stamp(v))+'</time>'
+    def current(selected):
+        return ' aria-current="true"' if selected else ''
+    filter_links=['<li><a href="/schedule?'+escape(urlencode({"zone":zone}),quote=True)+'"'+current(not room)+'>All rooms</a></li>']
+    for r in rooms:
+        filter_links.append('<li><a href="/schedule?'+escape(urlencode({"room":r,"zone":zone}),quote=True)+'"'+current(r==room)+'>'+escape(r)+'</a></li>')
+    zone_links=" ".join('<a href="/schedule?'+escape(urlencode({"room":room,"zone":z}),quote=True)+'"'+current(z==zone)+'>'+escape(z)+'</a>' for z in sorted(ZONES))
+    # Group using the chosen display zone; sort by absolute time so repeated
+    # local clock hours and sessions crossing midnight are not misordered.
+    visible=sorted((item for item in view["items"] if not room or item["room"]==room),
+                   key=lambda item:(parse_timestamp(item["starts_at"]),item["room"],item["title"]))
+    days={}
+    for item in visible:
+        day=parse_timestamp(item["starts_at"]).astimezone(local_zone).date().isoformat()
+        days.setdefault(day,[]).append(item)
+    contents='<p>'+escape(view["event_label"])+'</p><p>'+time_element(view["starts_at"])+' to '+time_element(view["ends_at"])+'</p><p>Times shown in '+escape(zone)+'. '+zone_links+'</p><nav aria-label="Filter by room"><ul>'+''.join(filter_links)+'</ul></nav>'
+    contents+='<p>Sessions shown: '+str(len(visible))+'</p>'
+    if days:
+        contents+='<nav aria-label="Day navigation"><ul>'+''.join('<li><a href="#day-'+day+'">'+day+'</a></li>' for day in days)+'</ul></nav>'
+    contents+='<section aria-label="Published schedule">'
+    for day,items in days.items():
+        contents+='<section aria-labelledby="day-'+day+'"><h2 id="day-'+day+'">'+day+'</h2><div class="cards">'
+        for item in items:
+            contents+='<article><h3>'+escape(item["title"])+'</h3><p>'+escape(item["summary"])+'</p><p><strong>Room:</strong> '+escape(item["room"])+'</p><p>'+time_element(item["starts_at"])+' to '+time_element(item["ends_at"])+'</p></article>'
+        contents+='</div></section>'
+    if not days:contents+='<p>No published sessions currently available.</p>'
+    contents+='</section>'
     return layout("/schedule","Event schedule",contents,status="Current Staff-System publication")
 
 
