@@ -1,5 +1,6 @@
 """Bounded public-only discovery index, no private data or persistent search log."""
 from html import escape
+from unicodedata import normalize
 from xml.sax.saxutils import escape as xml_escape
 from .pages import layout
 from ..editorial.store import verify_schema
@@ -47,13 +48,15 @@ def records(store,staff_public):
 
 def search_page(query,entries,partial):
     if type(query) is not str or len(query)>100 or any(ord(c)<32 for c in query):raise ValueError("INVALID_SEARCH")
-    q=query.strip().casefold()
+    q=normalize("NFC",query).casefold().split()
     form='<form method="get" action="/search"><label for="query">Search public content</label><input id="query" name="q" maxlength="100" value="'+escape(query,quote=True)+'"><button class="button" type="submit">Search</button></form>'
+    if q:form+='<p><a href="/search">Clear search</a></p>'
     items=[]
     matches=0
     if q:
         for path,title,body in entries:
-            if q in title.casefold() or q in body.casefold():
+            text=normalize("NFC",title+" "+body).casefold()
+            if all(term in text for term in q):
                 matches+=1
                 if len(items)>=50:continue
                 snippet=body[:180]

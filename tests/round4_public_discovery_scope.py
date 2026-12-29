@@ -98,5 +98,58 @@ class PublicDiscoveryScope(unittest.TestCase):
         self.assertIn("No matching indexed published content.", page)
         self.assertIn("Some public content unavailable or omitted.", page)
 
+class PublicDiscoveryKeyword(unittest.TestCase):
+    rows = [
+        ("/schedule", "Café artists", "Evening workshop in Hall A"),
+        ("/schedule", "Morning workshop", "Hall B"),
+        ("/vendors", "Café dealer", "Published vendor"),
+    ]
+
+    def test_terms_span_title_and_body_in_any_order(self):
+        raw = search_page("workshop café", self.rows, False).decode()
+        self.assertIn("Café artists", raw)
+        self.assertNotIn("Morning workshop", raw)
+        self.assertNotIn("Café dealer", raw)
+        self.assertIn("Showing all 1 matching indexed result.", raw)
+
+    def test_unicode_normalization_preserves_original_display(self):
+        raw = search_page("CAFE\u0301", self.rows, False).decode()
+        self.assertIn("Café artists", raw)
+        self.assertIn("Café dealer", raw)
+        self.assertIn("Showing all 2 matching indexed results.", raw)
+
+    def test_multiple_whitespace_and_case(self):
+        raw = search_page("  HALL   WORKSHOP  ", self.rows, False).decode()
+        self.assertIn("Café artists", raw)
+        self.assertIn("Morning workshop", raw)
+        self.assertNotIn("Café dealer", raw)
+
+    def test_clear_search_only_when_terms_entered(self):
+        raw = search_page("café", self.rows, False).decode()
+        self.assertIn('href="/search">Clear search', raw)
+        blank = search_page("   ", self.rows, False).decode()
+        self.assertNotIn("Clear search", blank)
+        self.assertIn("Enter a public search term.", blank)
+
+    def test_results_keep_index_order_and_partial_status(self):
+        raw = search_page("café", self.rows, True).decode()
+        self.assertLess(raw.index("Café artists"), raw.index("Café dealer"))
+        self.assertIn("Some public content unavailable or omitted.", raw)
+
+    def test_handler_public_search_matches_multiple_terms(self):
+        from unittest.mock import Mock
+        from website.http_server import Handler
+        primary = SimpleNamespace(org_id=uid(1), event_id=uid(2))
+        provider = PublicStaffFixture((primary,))
+        handler = SimpleNamespace(
+            path="/search?q=program+first", headers={},
+            server=SimpleNamespace(attendee_login=None, assets={}, store_root=None, staff_public=provider),
+            respond=Mock(), _json=Mock())
+        Handler.do_GET(handler)
+        status, raw, _ = handler.respond.call_args.args
+        self.assertEqual(status, 200)
+        self.assertIn(b"First panel", raw)
+        self.assertNotIn(b"First vendor", raw)
+
 if __name__ == "__main__":
     unittest.main()
