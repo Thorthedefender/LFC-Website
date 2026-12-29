@@ -91,7 +91,22 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
 
 def receipt_page(value,lines=None,session=None,*,training_only=False):
     body='<p>'+escape(value["status_label"])+'</p><p>Order total: '+money(value["total_minor"])+'</p><p>Payment: '+escape(value["payment_status"])+'</p>'
-    if value["receipt_available"]:body+='<p>Receipt available for this order.</p>'
+    if value["receipt_available"]:
+        body+='<p>Receipt available for this order.</p><section aria-label="Recorded receipt"><h2>Receipt line items</h2>'
+        items=value["items"]
+        if items:
+            body+='<table><caption>Recorded order lines</caption><thead><tr><th scope="col">Ticket</th><th scope="col">Quantity</th><th scope="col">Subtotal</th><th scope="col">Discount</th><th scope="col">Line total</th></tr></thead><tbody>'
+            for item in items:
+                body+='<tr><th scope="row">'+escape(item["label"])+'</th><td>'+str(item["quantity"])+'</td><td>'+money(item["subtotal_minor"])+'</td><td>'+money(item["discount_minor"])+'</td><td>'+money(item["total_minor"])+'</td></tr>'
+            body+='</tbody></table>'
+        else:
+            body+='<p>No recorded receipt line items.</p>'
+        body+='<h2>Recorded totals</h2><dl>'
+        for field,label in (("subtotal_minor","Subtotal"),("discount_minor","Discount"),("tax_minor","Tax"),("fee_minor","Fees"),("total_minor","Total"),("captured_minor","Captured"),("refunded_minor","Refunded"),("net_paid_minor","Net paid")):
+            body+='<dt>'+label+'</dt><dd>'+money(value[field])+'</dd>'
+        body+='</dl><p>Amounts are returned by Registration-System for this test order.</p></section>'
+    else:
+        body+='<p>Receipt not yet available.</p>'
     if lines is not None and session is not None and lines.get("state")=="confirmed":
         from lfc_foundation.values import parse_id
         parse_id(lines["order_id"])
