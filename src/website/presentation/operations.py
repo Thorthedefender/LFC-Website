@@ -51,9 +51,19 @@ def schedule_page(view,room="",zone="America/Chicago"):
 def staff_dashboard(view,session=None,context=None,now=0,notice=None):
     def list_items(items,render,empty):
         return '<ul>'+''.join('<li>'+render(row)+'</li>' for row in items)+'</ul>' if items else '<p>'+empty+'</p>'
-    tasks=list_items(view["tasks"],lambda r:escape(r["title"])+" — "+escape(r["state"]),"No accessible tasks.")
+    # Display counts describe only the returned rows, not the full work queue.
+    tasks='<p>Tasks shown: '+str(len(view["tasks"]))+'</p>'
+    if view["truncated"]:
+        tasks+="<p>Some results omitted by provider&#x27;s bounded response.</p>"
+    if not view["tasks"]:
+        tasks+='<p>No accessible tasks.</p>'
+    else:
+        for title,states in (("In progress",("in-progress",)),("Assigned",("assigned",)),("History",("completed","cancelled"))):
+            rows=[r for r in view["tasks"] if r["state"] in states]
+            tasks+='<h3>'+title+' ('+str(len(rows))+' shown)</h3>'
+            tasks+=list_items(rows,lambda r:escape(r["title"])+" — "+escape(r["state"])+" · revision "+str(r["revision"])+" ["+escape(r["id"])+"]","No tasks in this group.")
     announcements=list_items(view["announcements"],lambda r:"<strong>"+escape(r["title"])+"</strong>: "+escape(r["body"]),"No current announcements.")
     inventory=list_items(view["inventory"],lambda r:escape(r["name"])+f' ({r["available"]} of {r["total"]} available)',"No inventory available to this role.")
-    msg="Some results omitted by provider's bounded response." if view["truncated"] else "Current authorized operational projection."
+    msg="Limited operational projection." if view["truncated"] else "Current authorized operational projection."
     return layout("/staff/operations","Staff operations",'<p><a href="/staff/operations">Refresh current operations</a> · <a href="/staff/console">Staff console</a></p><section><h2>Tasks</h2>'+tasks+
                   '</section>'+panel(view,session,context,now)+'<section><h2>Announcements</h2>'+announcements+'</section>'+notice_panel(view,session,context,now)+'<section><h2>Inventory</h2>'+inventory+'</section>',realm="staff",status=notice or msg)
