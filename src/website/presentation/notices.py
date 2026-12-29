@@ -11,7 +11,8 @@ def notices(store,scope):
     rows=store.connection.execute(
         "SELECT p.slug,r.title FROM editorial_pages p JOIN editorial_revisions r ON r.page_id=p.id AND r.revision=p.published_revision "
         "AND r.org_id=p.org_id AND r.event_id=p.event_id WHERE p.org_id=? AND p.event_id=? "
-        "AND (p.slug LIKE 'news-%' OR p.slug LIKE 'notice-%' OR p.slug LIKE 'emergency-%') ORDER BY r.created_at DESC,p.id LIMIT 101",
+        "AND (p.slug LIKE 'news-%' OR p.slug LIKE 'notice-%' OR p.slug LIKE 'emergency-%') "
+        "ORDER BY CASE WHEN p.slug LIKE 'emergency-%' THEN 0 WHEN p.slug LIKE 'notice-%' THEN 1 ELSE 2 END,r.created_at DESC,p.id LIMIT 101",
         (scope.org_id,scope.event_id)).fetchall()
     groups={kind:[] for kind in KINDS}
     for slug,title in rows[:100]:
