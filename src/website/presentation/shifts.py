@@ -1,5 +1,6 @@
 """Typed shift and current authorized membership selections."""
 from html import escape
+from itertools import groupby
 from .registration import hidden
 from ..integration.shift_workspace import authority,READ,MANAGE,DIRECTORY
 from ..integration.console import ConsoleDenied
@@ -8,7 +9,7 @@ def form(session,command,body,label):
     return '<form method="post" action="/staff/console/shifts">'+hidden("csrf",session.csrf)+hidden("command",command)+body+'<button class="button" type="submit">'+escape(label)+'</button></form>'
 
 def shift_name(row):
-    return row.name+" · "+row.starts+" to "+row.ends+" UTC · capacity "+str(row.capacity)
+    return row.name+" · "+row.starts+" to "+row.ends+" UTC · capacity "+str(row.capacity)+" · shift "+row.id+" · department "+row.department
 
 def member_name(row):
     return row.role+" · membership "+row.id
@@ -21,7 +22,14 @@ def panel(session,context,current,now):
     body='<section aria-label="Owning shift projection"><h2>Current scoped shifts</h2>'
     if current is None:return body+'<p>Refresh the shift workspace to load the current owning projection.</p></section>'
     if current.limited:body+='<p>Limited shift list. Target actions are disabled.</p>'
-    body+='<ul>'+''.join('<li>'+escape(shift_name(r))+'</li>' for r in current.shifts)+'</ul>' if current.shifts else '<p>No accessible shifts.</p>'
+    # The typed provider projection has canonical UTC timestamps. Sort only
+    # the retained rows for display; never imply the limited list is complete.
+    ordered=sorted(current.shifts,key=lambda r:(r.starts,r.id))
+    body+='<p>Shifts shown: '+str(len(ordered))+'</p>'
+    if not ordered:body+='<p>No accessible shifts.</p>'
+    for day,rows in groupby(ordered,key=lambda r:r.starts[:10]):
+        items=tuple(rows)
+        body+='<h3>'+escape(day)+' UTC ('+str(len(items))+' shown)</h3><ul>'+''.join('<li>'+escape(shift_name(r))+'</li>' for r in items)+'</ul>'
     body+='<p>Listed capacity is the shift maximum, not available places. The owning provider checks capacity and overlapping assignments.</p></section>'
     try:state=authority(session,context,now)
     except ConsoleDenied:return body
@@ -29,12 +37,12 @@ def panel(session,context,current,now):
     if review:
         label="Request selected shift" if review.action=="shift-apply" else "Assign selected member"
         exact=hidden("reference",review.reference)
-        body+='<section aria-label="Exact shift review"><h2>Review exact '+escape(label.lower())+'</h2><p>'+escape(shift_name(review.shift))+' ['+escape(review.shift.id)+']</p>'
+        body+='<section aria-label="Exact shift review"><h2>Review exact '+escape(label.lower())+'</h2><p>'+escape(shift_name(review.shift))+'</p>'
         if review.member:body+='<p>'+escape(member_name(review.member))+'</p>'
         return body+'<p>Expires within 30 seconds; no mutation sent yet.</p>'+form(session,"shift-confirm-target",exact,"Confirm exact shift operation")+form(session,"shift-cancel-target",exact,"Cancel unsent shift review")+'</section>'
     if attempted:body+='<p role="status">Previous shift operation attempted. Refresh current owning state; no automatic retry.</p>'
     if current.limited or not current.shifts:return body
-    opts=tuple((r.id,shift_name(r)) for r in current.shifts)
+    opts=tuple((r.id,shift_name(r)) for r in ordered)
     body+=form(session,"shift-review-target",hidden("action","shift-apply")+pick("shift-apply","shift",opts),"Review shift request")
     if MANAGE in context["scope_hints"]:
         active=tuple((r.id,member_name(r)) for r in current.members if r.state=="active")
