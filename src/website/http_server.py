@@ -10,7 +10,7 @@ from lfc_foundation.security import TlsServerPolicy
 from importlib.resources import files
 from .presentation.pages import public_page, restricted_page, editorial_page, layout
 from .presentation.event_pages import event_page, organization_page
-from .presentation.operations import schedule_page, staff_dashboard
+from .presentation.operations import schedule_page, staff_dashboard, parse_schedule_query
 from .presentation.console import console_page,SECTIONS,FORMS,_allowed
 from .presentation.notices import news_page
 from .presentation.applications import vendor_page,panel_page
@@ -222,12 +222,11 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path=="/schedule" and self.server.staff_public is not None:
             try:
                 if parsed.scheme or parsed.netloc or parsed.fragment or len(parsed.query)>500:raise ValueError("Invalid query")
-                query=parse_qs(parsed.query,keep_blank_values=True,strict_parsing=True,max_num_fields=2)
-                if set(query)-{"room","zone"} or any(len(v)!=1 for v in query.values()):raise ValueError("Invalid query")
+                filters=parse_schedule_query(parsed.query)
             except ValueError:return self._json(400,{"code":"INVALID_FILTER"})
             try:view=self.server.staff_public.projection(self.server.staff_public.scopes[0])
             except Exception:return self.respond(503,public_page("/schedule"),"text/html; charset=utf-8")
-            try:page=schedule_page(view,query.get("room",[""])[0],query.get("zone",["America/Chicago"])[0])
+            try:page=schedule_page(view,*filters)
             except ValueError:return self._json(400,{"code":"INVALID_FILTER"})
             return self.respond(200,page,"text/html; charset=utf-8")
         if self.path=="/registration":
