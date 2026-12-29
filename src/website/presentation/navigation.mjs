@@ -38,3 +38,47 @@ if (typeof document !== 'undefined') {
     }
   }
 }
+
+// Search only the already-rendered public vendor list. No requests or account
+// state are involved; server-rendered entries remain available without JS.
+export function attachVendorFilter(root) {
+  const controls = root.querySelector('[data-vendor-filter]');
+  const search = root.querySelector('[data-vendor-search]');
+  const kind = root.querySelector('[data-vendor-kind-filter]');
+  const reset = root.querySelector('[data-vendor-reset]');
+  const status = root.querySelector('[data-vendor-status]');
+  if (!controls || !search || !kind || !reset || !status) return;
+  const groups = Array.from(root.querySelectorAll('[data-vendor-group]')).map(group => ({
+    element: group, kind: group.dataset.vendorGroup,
+    entries: Array.from(group.querySelectorAll('[data-vendor-entry]'))
+  }));
+  const normalize = value => value.normalize('NFC').toLowerCase().trim();
+  const total = groups.reduce((sum, group) => sum + group.entries.length, 0);
+  const apply = () => {
+    const query = normalize(search.value);
+    const selected = kind.value;
+    const active = Boolean(query || selected);
+    let shown = 0;
+    for (const group of groups) {
+      let count = 0;
+      for (const row of group.entries) {
+        const match = (!selected || selected === group.kind) && normalize(row.textContent).includes(query);
+        row.hidden = !match;
+        if (match) count++;
+      }
+      group.element.hidden = active && count === 0;
+      shown += count;
+    }
+    status.textContent = active
+      ? (shown ? shown + ' of ' + total + ' published listings' : 'No matching vendors (' + total + ' published listings)')
+      : total + ' published listings';
+  };
+  search.addEventListener('input', apply);
+  kind.addEventListener('change', apply);
+  reset.addEventListener('click', () => { search.value = ''; kind.value = ''; apply(); search.focus(); });
+  controls.hidden = false;
+  apply();
+}
+if (typeof document !== 'undefined' && document.body.dataset.realm === 'public') {
+  for (const root of document.querySelectorAll('[data-vendor-directory]')) attachVendorFilter(root);
+}
