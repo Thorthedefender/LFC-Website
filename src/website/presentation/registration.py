@@ -70,11 +70,14 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
     body+='</section><section><h2>Registration history</h2>'
     rows=history.get("orders",[])
     if type(rows) is not list or len(rows)>100:raise ValueError("INVALID_HISTORY")
-    if not rows:body+='<p>No orders yet.</p>'
+    body+='<p>Orders shown: '+str(len(rows))+'</p>'
+    limited=history.get("truncated") is True
+    if limited:body+='<p role="status">Additional orders are omitted from this provider response.</p>'
+    if not rows:body+='<p>No orders in this returned view.</p>' if limited else '<p>No orders yet.</p>'
     for row in rows:
         from lfc_foundation.values import parse_id
         parse_id(row["order_id"])
-        body+='<article><h3>'+escape(row["state"])+'</h3><p>'+money(row["total_minor"])+'</p><a href="/attendee/orders/'+row["order_id"]+'">View order and receipt</a></article>'
+        body+='<article><h3>'+escape(row["state"])+'</h3><p>'+money(row["total_minor"])+'</p><p>Order reference: <code>'+escape(row["order_id"])+'</code></p><a href="/attendee/orders/'+row["order_id"]+'">View order and receipt</a></article>'
         if not training_only and row["state"]=="pending":
             body+=form("order-cancel",csrf,hidden("order_id",row["order_id"]),"Cancel pending order")
         if not training_only and row["order_id"]==session.order_id and row["state"]=="pending":
