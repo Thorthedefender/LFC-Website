@@ -13,7 +13,7 @@ from .presentation.event_pages import event_page, organization_page
 from .presentation.operations import schedule_page, staff_dashboard, parse_schedule_query
 from .presentation.console import console_page,SECTIONS,FORMS,_allowed
 from .presentation.notices import news_page
-from .presentation.applications import vendor_page,panel_page
+from .presentation.applications import vendor_page,panel_page,parse_vendor_query
 from .presentation.discovery import records,search_page,sitemap,STATIC
 from .media.service import public_media,public_gallery
 from .integration.public_content import content as public_content
@@ -249,16 +249,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,search_page(query.get("q",[""])[0],entries,partial),"text/html; charset=utf-8")
             except ValueError:return self._json(400,{"code":"INVALID_SEARCH"})
             except Exception:return self._json(503,{"code":"UNAVAILABLE"})
-        if self.path in ("/vendors","/panels"):
+        if parsed.path=="/vendors" or self.path=="/panels":
+            try:
+                if parsed.scheme or parsed.netloc or parsed.fragment:raise ValueError("INVALID_FILTER")
+                filters=parse_vendor_query(parsed.query) if parsed.path=="/vendors" else ("","")
+            except ValueError:return self._json(400,{"code":"INVALID_FILTER"})
             try:
                 if self.server.staff_public is None:raise ValueError("Unavailable")
                 scope=self.server.staff_public.scopes[0]
                 # Confirm current event publication for either list.
                 program=self.server.staff_public.projection(scope)
-                page=vendor_page(self.server.staff_public.projection(scope,"vendors")) if self.path=="/vendors" else panel_page(program)
+                page=vendor_page(self.server.staff_public.projection(scope,"vendors"),*filters) if parsed.path=="/vendors" else panel_page(program)
                 return self.respond(200,page,"text/html; charset=utf-8")
             except Exception:
-                return self.respond(503,layout(self.path,"Approved listings","<p>Current provider listings unavailable.</p>",status="Listings unavailable"),"text/html; charset=utf-8")
+                return self.respond(503,layout(parsed.path,"Approved listings","<p>Current provider listings unavailable.</p>",status="Listings unavailable"),"text/html; charset=utf-8")
         if self.path=="/news":
             if self.server.staff_public is None or self.server.store_root is None:
                 return self.respond(503,layout("/news","News and announcements","<p>Published notices are unavailable.</p>",status="Notices unavailable"),"text/html; charset=utf-8")

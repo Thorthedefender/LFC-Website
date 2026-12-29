@@ -76,8 +76,10 @@ export function attachVendorFilter(root) {
   search.addEventListener('input', apply);
   kind.addEventListener('change', apply);
   reset.addEventListener('click', () => { search.value = ''; kind.value = ''; apply(); search.focus(); });
-  controls.hidden = false;
   apply();
+  controls.hidden = false;
+  const fallback = root.querySelector('[data-vendor-server-filter]');
+  if (fallback) fallback.hidden = true;
 }
 if (typeof document !== 'undefined' && document.body.dataset.realm === 'public') {
   for (const root of document.querySelectorAll('[data-vendor-directory]')) attachVendorFilter(root);
