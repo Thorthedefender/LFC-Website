@@ -1,7 +1,8 @@
 """Typed staff-only program/vendor presentation, choices from owning view."""
 from html import escape
+from itertools import groupby
 from .registration import hidden,money
-from ..integration.program_workspace import ACTIONS,Program,choices,names
+from ..integration.program_workspace import ACTIONS,Program,choices
 
 def _form(session,section,command,body,label):
     return '<form method="post" action="/staff/console/'+section+'">'+hidden("csrf",session.csrf)+hidden("command",command)+body+'<button type="submit" class="button">'+escape(label)+'</button></form>'
@@ -16,9 +17,27 @@ def panel(session,section,view,now):
     if view is None:return body+'<p>Refresh this workspace to load the current authorized owning projection.</p></section>'
     if view.truncated:body+='<p role="status">Limited provider projection; additional rows exist. Existing target mutations disabled until a complete projection is available.</p>'
     if type(view) is Program:
-        body+='<h3>Rooms</h3><ul>'+''.join('<li>'+escape(r.name)+' · capacity '+str(r.capacity)+'</li>' for r in view.rooms)+'</ul>'
-        body+='<h3>Panel applications</h3><ul>'+''.join('<li>'+escape(p.title)+' · '+escape(p.state)+' · '+str(p.minutes)+' minutes</li>' for p in view.panels)+'</ul>'
-        body+='<h3>Schedule (UTC)</h3><ul>'+''.join('<li>'+escape(names(view,i)[0])+' · '+escape(names(view,i)[1])+' · '+escape(i.state)+' · revision '+str(i.revision)+'<br>'+escape(i.starts)+' to '+escape(i.ends)+'</li>' for i in view.items)+'</ul>'
+        # Display only: preserve the owning view and all existing action choices.
+        room_names={r.id:r.name for r in view.rooms}
+        application_names={p.id:p.title for p in view.panels}
+        body+='<h3>Rooms</h3><p>Rooms shown: '+str(len(view.rooms))+'</p>'
+        if view.rooms:
+            body+='<ul>'+''.join('<li>'+escape(r.name)+' · capacity '+str(r.capacity)+'<br>room reference: '+escape(r.id)+'</li>' for r in view.rooms)+'</ul>'
+        else:body+='<p>No rooms in this projection.</p>'
+        body+='<h3>Panel applications</h3><p>Applications shown: '+str(len(view.panels))+'</p>'
+        if view.panels:
+            body+='<ul>'+''.join('<li>'+escape(p.title)+' · '+escape(p.state)+' · '+str(p.minutes)+' minutes<br>application reference: '+escape(p.id)+'</li>' for p in view.panels)+'</ul>'
+        else:body+='<p>No panel applications in this projection.</p>'
+        # Canonical UTC timestamps have fixed precision; the identity breaks ties.
+        ordered=sorted(view.items,key=lambda i:(i.starts,i.id))
+        body+='<h3>Schedule (UTC)</h3><p>Schedule items shown: '+str(len(ordered))+'</p>'
+        if not ordered:body+='<p>No schedule items in this projection.</p>'
+        for day,rows in groupby(ordered,key=lambda i:i.starts[:10]):
+            items=tuple(rows)
+            body+='<h4>'+escape(day)+' UTC ('+str(len(items))+' shown)</h4><ul>'
+            for item in items:
+                body+='<li>'+escape(application_names.get(item.application,"Application label unavailable"))+' · '+escape(room_names.get(item.room,"Room label unavailable"))+' · '+escape(item.state)+' · revision '+str(item.revision)+'<br>'+escape(item.starts)+' to '+escape(item.ends)+'<br>item reference: '+escape(item.id)+' · application reference: '+escape(item.application)+' · room reference: '+escape(item.room)+'</li>'
+            body+='</ul>'
     else:
         body+='<ul>'
         for r in view.applications:
