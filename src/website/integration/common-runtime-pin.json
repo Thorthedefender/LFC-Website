@@ -1,6 +1,6 @@
 {
   "LFC-Reg-System": {
-    "artifact_sha256": "6f5046944b8f0b03282319618c74092c641c57fd52c471688fd85f05eb46d862",
+    "artifact_sha256": "db7d1a9f0000a0d2a0e8c037b07ec2dd55ac14f12858c62e107cf40d167be856",
     "contracts": {
       "reg-local-credentials-v1.json": "b3509f68aae94a8aab9e35b6a2bea8812116c63bc160090b0b2ec1d16d206873",
       "reg-local-recovery-v1.json": "b0c8e2685ca7263fb6ead6425b63d7decb73bf3c179ea60d0fb9754f1e0d9dbb",
@@ -8,19 +8,19 @@
       "reg-registration-v1.json": "f2fbf06a5e6d2854e6bfcd8dfd4b0c745bfa32103f75003bf9d73c3170ae2814"
     },
     "provider": "LFC-Reg-System",
-    "source_commit": "9faeff7fd8e13e17b60ad57b1bbc36d3635d2f5e",
+    "source_commit": "2bf62f13818733ca67d9f4f4d139f1aa5f17ada0",
     "status": "development-only",
-    "version": "0.1.0-dev.33"
+    "version": "0.1.0-dev.35"
   },
   "LFC-Staff-System": {
-    "artifact_sha256": "6d81f43d742adba5e2be0f1b81be92aefc3da5a3e93061abc143dfb9dbd8f098",
+    "artifact_sha256": "49923d45257ab102d89b7ab21c4ce9057bbee61334e724280e3f026502808a69",
     "browser_contract_sha256": "08f0829605ec26a9a2133b91083a602bc4946dd883c10e9c9d9f175bf7bb3c3a",
     "contract_sha256": "b14bda1747cd94b35dbf8177593a7c683e31afab904c16c4aed5e143d638e22f",
     "provider": "LFC-Staff-System",
     "recovery_contract_sha256": "973af2af24e53a80f518fb2d9186def4fde897fe1670a1acc8f2c9cd8bc472f0",
-    "source_commit": "5b6a30d5662fcb7780d3bc99b01dc9a5f6e81ed5",
+    "source_commit": "4d14227868c411d67a4b919dd96a0bb06c2449a3",
     "status": "development-only",
-    "version": "0.1.0-dev.38"
+    "version": "0.1.0-dev.39"
   },
   "foundation": {
     "source_commit": "d57bba659e6f349414e3659c346775a4575e848f",
