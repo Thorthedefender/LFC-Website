@@ -204,7 +204,7 @@ class Handler(BaseHTTPRequestHandler):
                                 from lfc_foundation.values import new_id
                                 result=console.call(session.token,session.scope,"desk",{"action":"privacy-queue","resource":session.scope.event_id,"body":{},"operation_id":new_id()},session.reg_token)
                             else:result=console.call(session.token,session.scope,command,body,session.reg_token)
-                    return self.respond(200,console_page(session,context,section,result,program_view=management,program_now=int(self.server.staff_sessions.clock()),shift_view=shift),"text/html; charset=utf-8")
+                    return self.respond(200,console_page(session,context,section,result,program_view=management,program_now=int(self.server.staff_sessions.clock()),shift_view=shift,directory_read=(section=="personnel" and "staff.membership.read" in context["scope_hints"])),"text/html; charset=utf-8")
                 result=self.server.staff_sessions.client.dashboard(session.token,session.scope)
                 context=console.session(session.token,session.scope) if console is not None else None
                 return self.respond(200,staff_dashboard(result,session,context,int(self.server.staff_sessions.clock())),"text/html; charset=utf-8")

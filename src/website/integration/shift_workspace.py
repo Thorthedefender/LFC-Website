@@ -37,12 +37,19 @@ def shifts(raw):
     if len({r.id for r in out})!=len(out):raise ValueError("DUPLICATE_SHIFT")
     return tuple(out),limited
 
-def members(raw):
+def members(raw,*,directory_display=False):
     rows,limited=_rows(raw);out=[]
+    # The personnel page may prioritize active records across the full
+    # bounded console response before displaying 100. Shift selection
+    # still uses the original subset and holds assignment on overflow.
+    if directory_display:rows=raw["items"]
     for r in rows:
         if type(r) is not dict or set(r)!={"membership_id","actor_id","role","state"} or r["state"] not in ("pending","active","offboarded"):raise ValueError("INVALID_MEMBER_ROW")
         out.append(Member(_id(r["membership_id"]),_id(r["actor_id"]),_label(r["role"]),r["state"]))
     if len({r.id for r in out})!=len(out) or len({r.actor for r in out})!=len(out):raise ValueError("DUPLICATE_MEMBER")
+    if directory_display:
+        priority={"active":0,"pending":1,"offboarded":2}
+        out=sorted(out,key=lambda row:(priority[row.state],row.role.casefold(),row.id))[:100]
     return tuple(out),limited
 
 def view(console,session,context):

@@ -5,6 +5,7 @@ from .registration import hidden
 from .desk import desk_panel
 from .program import panel as program_panel
 from .shifts import panel as shift_panel,outcome as shift_outcome
+from ..integration.shift_workspace import members
 
 # Commands are selected by vetted UI definitions; owning provider independently authorizes each.
 SECTIONS={
@@ -62,7 +63,23 @@ def safe_value(value,depth=0):
     return "<span>"+escape(str(value))+"</span>"
 
 
-def console_page(session,context,section=None,result=None,desk_result=None,program_view=None,program_now=0,shift_view=None):
+def personnel_directory(raw):
+    if raw is None:return '<section aria-label="Personnel directory"><p>Current directory unavailable.</p></section>'
+    rows,limited=members(raw,directory_display=True)
+    body='<section aria-label="Personnel directory"><p>Memberships shown: '+str(len(rows))+'</p>'
+    if limited:body+='<p class="notice">Limited directory. Counts are shown records, not event totals.</p>'
+    if not rows:body+='<p>No accessible membership records.</p>'
+    for state in ("active","pending","offboarded"):
+        group=[row for row in rows if row.state==state]
+        body+='<h2>'+state.title()+' ('+str(len(group))+' shown)</h2>'
+        if group:
+            body+='<ul>'+''.join('<li><strong>'+escape(row.role)+'</strong><br>Membership reference: '+escape(row.id)+
+                '<br>Actor reference: '+escape(row.actor)+'</li>' for row in group)+'</ul>'
+        else:body+='<p>No '+state+' memberships shown.</p>'
+    return body+'</section>'
+
+
+def console_page(session,context,section=None,result=None,desk_result=None,program_view=None,program_now=0,shift_view=None,directory_read=False):
     hints=set(context["scope_hints"])
     nav="<nav aria-label=\"Staff console\"><ul>"+''.join('<li><a href="/staff/console/'+s+'">'+escape(s.title())+"</a></li>" for s in SECTIONS if _allowed(s,hints))+"</ul></nav>"
     content='<p>Event: '+escape(context["event_label"])+' · Role: '+escape(context["role"])+'</p>'+nav
@@ -71,7 +88,10 @@ def console_page(session,context,section=None,result=None,desk_result=None,progr
         if section=="desk":content+=desk_panel(session,context,desk_result)
         if section=="shifts":content+=shift_panel(session,context,shift_view,program_now)
         if section in ("program","vendors") and session.program is not None and session.program.actor==context["actor_id"] and context["staff_mfa"] is True:content+=program_panel(session,section,program_view,program_now)
-        if result is not None:
+        if section=="personnel" and directory_read:
+            if "staff.membership.read" not in hints:raise ValueError("SECTION_DENIED")
+            content+=personnel_directory(result)
+        elif result is not None:
             typed=shift_outcome(result) if section=="shifts" else None
             content+=typed if typed is not None else '<section aria-label="Authoritative result">'+safe_value(result)+'</section>'
         for command,permission,fields,label in FORMS[section]:
