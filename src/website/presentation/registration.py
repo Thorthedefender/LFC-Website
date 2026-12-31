@@ -39,6 +39,7 @@ def catalog_page(view,*,training_only=False):
 def account_page(session,history,catalog,profile_view,*,notice=None,local_credentials=False,training_only=False,recovery_enabled=False):
     if training_only and any(t["price_minor"]!=0 for t in catalog["tiers"]):raise ValueError("FREE_TRAINING_CATALOG_REQUIRED")
     csrf=session.csrf
+    cart_fields=hidden("cart_id",parse_id(session.cart_id)) if profile_view.get("profile") is not None else ""
     profile=profile_view.get("profile");consents=profile_view.get("consents",[])
     if profile is None:
         body=form("profile",csrf,'<label for="display-name">Display name</label><input id="display-name" required maxlength="100" name="display_name">',"Create event profile")
@@ -68,14 +69,14 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
         if t["remaining"]>0 and profile is not None:
             # Every rendered form owns a stable replay identifier; Reg validates scope and capacity.
             req=new_id();limit=min(10,t["remaining"])
-            body+=form("reserve",csrf,hidden("tier_id",t["tier_id"])+hidden("request_id",req)+
+            body+=form("reserve",csrf,cart_fields+hidden("tier_id",t["tier_id"])+hidden("request_id",req)+
                 '<label for="q-'+req+'">Quantity</label><input id="q-'+req+'" type="number" name="quantity" min="1" max="'+str(limit)+'" value="1" aria-describedby="help-'+req+'" required>'+
                 '<p id="help-'+req+'">Up to '+str(limit)+(' ticket' if limit==1 else ' tickets')+' per request. Current availability is rechecked by Registration-System.</p>',"Reserve and add to cart")
         elif t["remaining"]==0:body+='<p>Currently no tickets available.</p>'
         body+='</article>'
     body+='</section><section><h2>Current cart</h2><p>Reservation and final amounts are verified by Registration-System.</p>'
     if profile is not None:
-        body+=form("checkout",csrf,"","Review and create order")+form("new-cart",csrf,"","Start another cart")
+        body+=form("checkout",csrf,cart_fields,"Review and create order")+form("new-cart",csrf,cart_fields,"Start another cart")
     else:body+='<p>Cart actions will be available after the event profile is created.</p>'
     body+='</section><section><h2>Registration history</h2>'
     rows=history.get("orders",[])
@@ -85,16 +86,15 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
     if limited:body+='<p role="status">Additional orders are omitted from this provider response.</p>'
     if not rows:body+='<p>No orders in this returned view.</p>' if limited else '<p>No orders yet.</p>'
     for row in rows:
-        from lfc_foundation.values import parse_id
         parse_id(row["order_id"])
         body+='<article><h3>'+escape(row["state"])+'</h3><p>'+money(row["total_minor"])+'</p><p>Order reference: <code>'+escape(row["order_id"])+'</code></p><a href="/attendee/orders/'+row["order_id"]+'">View order and receipt</a></article>'
         if not training_only and row["state"]=="pending":
             body+=form("order-cancel",csrf,hidden("order_id",row["order_id"]),"Cancel pending order")
         if not training_only and row["order_id"]==session.order_id and row["state"]=="pending":
-            body+=form("test-payment",csrf,"","Simulate test payment (no real charge)")
+            body+=form("test-payment",csrf,hidden("cart_id",parse_id(session.cart_id)),"Simulate test payment (no real charge)")
         if row["order_id"]==session.order_id and row["state"]=="confirmed":
             for hold in session.hold_ids:
-                body+=form("badge",csrf,hidden("hold_id",hold),"Request test badge")
+                body+=form("badge",csrf,hidden("cart_id",parse_id(session.cart_id))+hidden("hold_id",hold),"Request test badge")
     body+='</section>'
     if local_credentials:body+='<section><h2>Account security</h2><p><a href="/attendee/password">Change test passphrase</a></p></section>'
     if recovery_enabled:body+='<p><a href="/attendee/recovery-code">Prepare a recovery code</a></p>'

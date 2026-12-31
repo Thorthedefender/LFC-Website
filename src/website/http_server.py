@@ -30,7 +30,7 @@ from .integration.console import ConsoleDenied
 from .integration.staff import PublicStaffClient
 from .integration.staff_sessions import StaffSessions
 from .integration.attendee_sessions import AttendeeSessions,COOKIE as ATTENDEE_COOKIE
-from .integration.attendee_workflow import dispatch
+from .integration.attendee_workflow import dispatch,CART_CHANGED
 from .integration.local_login import LocalAttendeeLogin,ROUTES as LOCAL_LOGIN_ROUTES
 from .integration.registration import RegistrationClient
 from .presentation.registration import catalog_page,account_page,receipt_page,badge_page
@@ -494,7 +494,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.attendee_login is not None:return self.server.attendee_login.redirect(self,"/attendee/signin",clear=True)
             return self.respond(200,restricted_page("/attendee"),"text/html; charset=utf-8",clear_attendee=True)
         try:
-            page=badge_page(result,training_only=self.server.training_only) if route.group(1) in ("badge","order-badge") else self.attendee_page(session,result)
+            page=badge_page(result,training_only=self.server.training_only) if route.group(1) in ("badge","order-badge") and result!=CART_CHANGED else self.attendee_page(session,result)
             return self.respond(200,page,"text/html; charset=utf-8")
         except Exception:return self.respond(503,layout("/attendee","Request outcome unavailable","<p>Reload your Registration history before retrying.</p>",realm="attendee"),"text/html; charset=utf-8")
     do_PUT=do_DELETE=do_PATCH=do_HEAD=do_POST

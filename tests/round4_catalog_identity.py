@@ -36,7 +36,7 @@ class CatalogIdentity(unittest.TestCase):
 
     def test_valid_same_name_exact_refs_and_requirements(self):
         view=read(tier(),tier(B,eligibility="terms-v1"))
-        session=SimpleNamespace(csrf="synthetic",order_id=None,hold_ids=[])
+        session=SimpleNamespace(csrf="synthetic",order_id=None,cart_id="77777777-7777-4777-8777-777777777777",hold_ids=[])
         profile={"profile":{"attendee_id":EVENT,"revision":1,"display_name":"Synthetic"}}
         for body in (catalog_page(view),account_page(session,{"orders":[]},view,profile)):
             self.assertIn(A.encode(),body)

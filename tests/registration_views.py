@@ -176,21 +176,21 @@ def run(candidate,staff_package,reg_package):
                                     status,html=request("/attendee/profile",cookie,{"csrf":csrf,"display_name":"Synthetic browser fixture"})
                                     self.assertEqual(status,200);self.assertIn(b"Profile: created",html)
                                     req=Inputs(html).fields
-                                    reserve={"csrf":csrf,"tier_id":req["tier_id"],"request_id":req["request_id"],"quantity":"1"}
+                                    reserve={"csrf":csrf,"cart_id":req["cart_id"],"tier_id":req["tier_id"],"request_id":req["request_id"],"quantity":"1"}
                                     status,html=request("/attendee/reserve",cookie,reserve);self.assertEqual(status,200);self.assertIn(b"Cart: added",html)
                                     self.assertEqual(request("/attendee/reserve",cookie,reserve)[0],200)
                                     self.assertIn(b"Remaining: 2",request("/registration")[1])
-                                    status,html=request("/attendee/checkout",cookie,{"csrf":csrf})
+                                    status,html=request("/attendee/checkout",cookie,{"csrf":csrf,"cart_id":session.cart_id})
                                     self.assertEqual(status,200);self.assertIn(b"Order: pending",html)
                                     self.assertIn(b"Simulate test payment",html)
-                                    self.assertEqual(request("/attendee/test-payment",cookie,{"csrf":csrf,"card":"synthetic forbidden"})[0],400)
-                                    status,html=request("/attendee/test-payment",cookie,{"csrf":csrf})
+                                    self.assertEqual(request("/attendee/test-payment",cookie,{"csrf":csrf,"cart_id":session.cart_id,"card":"synthetic forbidden"})[0],400)
+                                    status,html=request("/attendee/test-payment",cookie,{"csrf":csrf,"cart_id":session.cart_id})
                                     self.assertEqual(status,200);self.assertIn(b"Synthetic payment: captured",html)
                                     receipt=f"/attendee/orders/{session.order_id}"
                                     status,html=request(receipt,cookie);self.assertEqual(status,200);self.assertIn(b"Receipt available",html)
                                     status,html=request(receipt,other_cookie);self.assertNotEqual(status,200);self.assertNotIn(b"Receipt available",html)
                                     hs=session.hold_ids[0]
-                                    status,html=request("/attendee/badge",cookie,{"csrf":csrf,"hold_id":hs})
+                                    status,html=request("/attendee/badge",cookie,{"csrf":csrf,"cart_id":session.cart_id,"hold_id":hs})
                                     self.assertEqual(status,200);self.assertIn(b"Signed test badge",html)
                                     # Returning account receives own profile and existing order line without retaining local data.
                                     self.assertEqual(request("/attendee/profile-change",cookie,{"csrf":csrf,"attendee_id":session.profile_id,"display_name":"Fixture updated","expected_revision":"0"})[0],200)

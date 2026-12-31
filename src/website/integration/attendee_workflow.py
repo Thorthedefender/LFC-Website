@@ -2,6 +2,9 @@
 from hmac import compare_digest
 from lfc_foundation.values import parse_id,new_id
 
+CART_ACTIONS=frozenset(("reserve","checkout","new-cart","test-payment","badge"))
+CART_CHANGED="Cart changed. Refresh your account before retrying."
+
 FIELDS={"profile":{"display_name"},"profile-change":{"attendee_id","display_name","expected_revision"},
         "consent":{"attendee_id","purpose","state","policy_version","expected_revision"},
         "privacy":{"attendee_id","request_id","kind"},"order-cancel":{"order_id"},
@@ -10,11 +13,16 @@ FIELDS={"profile":{"display_name"},"profile-change":{"attendee_id","display_name
 
 def dispatch(client,session,action,fields):
     expected=FIELDS.get(action)
+    if action in CART_ACTIONS:expected=expected|{"cart_id"}
     if expected is None or set(fields)!=expected|{"csrf"} or not compare_digest(fields["csrf"],session.csrf):
         raise ValueError("INVALID_FORM")
     body={k:fields[k] for k in expected}
     def call(name,values=None):return client.command(session.token,name,session.bind(values))
     with session.lock:
+        # Browser history and another tab may still refer to a previous cart.
+        # Compare before any owning command, while rotation is excluded.
+        if action in CART_ACTIONS and parse_id(body.pop("cart_id"))!=session.cart_id:
+            return CART_CHANGED
         if action=="profile":
             result=call("profile-create",{"attendee_id":session.profile_id,"display_name":body["display_name"]})
             return "Profile: "+str(result.get("state","unavailable"))
@@ -68,6 +76,9 @@ def dispatch(client,session,action,fields):
             return "Cart: "+str(added.get("state","unavailable"))
         if action=="checkout":
             result=call("checkout",{"cart_id":session.cart_id,"order_id":session.order_id})
+            if result.get("state") in ("pending","confirmed","expired","cancelled") and (
+                    result.get("cart_id"),result.get("order_id"))!=(session.cart_id,session.order_id):
+                raise ValueError("CHECKOUT_MISMATCH")
             return "Order: "+str(result.get("state","unavailable"))
         if action=="test-payment":
             result=call("test-payment",{"order_id":session.order_id,"payment_id":session.payment_id})
