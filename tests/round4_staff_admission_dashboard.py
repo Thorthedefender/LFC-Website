@@ -74,6 +74,36 @@ class AdmissionsDashboard(unittest.TestCase):
             self.assertIn("Admission observation unavailable",self.render(bad))
         bad=envelope();bad["observation"]["direct_recording_rate"]["status"]="not-elevated"
         self.assertIn("Admission observation unavailable",self.render(bad))
+    def test_exact_contract_pin_and_canonical_integer_limit(self):
+        from importlib.resources import files
+        from hashlib import sha256
+        from lfc_foundation.values import MAX_MINOR
+        from website.integration.admission_observation import PIN_SHA,candidate_operation
+        package=files("website.integration")
+        self.assertEqual(sha256(package.joinpath("admission-observation-v1.json").read_bytes()).hexdigest(),PIN_SHA)
+        self.assertEqual(candidate_operation().permissions,("reg.registration.manage",))
+        value=envelope();o=value["observation"]
+        o["windows"]={"all":rows(MAX_MINOR),"last_60m":rows(1),"last_5m":rows(1),"last_1m":rows(1),"preceding_5m":rows()}
+        o["direct_recording_rate"]={"status":"insufficient-baseline","current_1m":1,"preceding_5m":0}
+        self.assertIn("<td>"+str(MAX_MINOR)+"</td>",self.render(value))
+        o["windows"]["all"]=rows(MAX_MINOR+1)
+        self.assertIn("Admission observation unavailable",self.render(value))
+
+    def test_modified_candidate_copy_is_held_before_render(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from importlib.resources import files
+        from unittest.mock import patch
+        package=files("website.integration")
+        with TemporaryDirectory() as root:
+            directory=Path(root)
+            for name in ("admission-observation-v1.json","admission-observation-pin.json"):
+                (directory/name).write_bytes(package.joinpath(name).read_bytes())
+            with patch("website.integration.admission_observation.files",return_value=directory):
+                self.assertIn("Elevated direct recorded activity",self.render(envelope()))
+                contract=directory/"admission-observation-v1.json";contract.write_bytes(contract.read_bytes()+b" ")
+                self.assertIn("Admission observation unavailable",self.render(envelope()))
+
     def test_integrity_and_empty_states(self):
         bad=envelope();o=bad["observation"];o["unknown_time_rows"]=1;o["record_integrity"]=False;o["direct_recording_rate"]["status"]="unavailable"
         text=self.render(bad)

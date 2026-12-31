@@ -4,12 +4,19 @@ This validates a separately authorized observation for rendering only; it
 does not obtain a token, contact a provider, or authorize access.
 """
 from datetime import datetime,timezone
-from lfc_foundation.values import parse_id,parse_timestamp
+from hashlib import sha256
+from importlib.resources import files
+import json
+from lfc_foundation.contracts import compile_contract,validate_payload
+from lfc_foundation.values import MAX_MINOR,parse_id,parse_timestamp
 
 WINDOWS=("all","last_60m","last_5m","last_1m","preceding_5m")
 COUNTS=("recorded_rows","confirmed_rows","unique_confirmed_badges",
         "direct_confirmed_badges","reconciled_confirmed_badges","duplicate_rows",
         "rejected_rows","unclassified_rows")
+PIN_SHA="9e30ac98317d89112ee83a6776e98807e9ca5e2d7eee1965da09739f7741578a"
+PIN_SOURCE="1d75b22cd43034f1e5504cb32a1fc9f9f8a892e3"
+PATH="/staff/v1/orgs/{org_id}/events/{event_id}/admission-summary/{resource_id}"
 OBS_FIELDS={"as_of","scope","windows","record_integrity","unknown_time_rows",
             "direct_recording_rate","lane_breakdown_available","arrival_time_verified"}
 
@@ -17,12 +24,27 @@ def _require(ok):
     if not ok:raise ValueError("INVALID_ADMISSION_OBSERVATION")
 
 def _count(value):
-    _require(type(value) is int and 0<=value<2**63)
+    _require(type(value) is int and 0<=value<=MAX_MINOR)
     return value
+
+def candidate_operation():
+    package=files("website.integration")
+    pin=json.loads(package.joinpath("admission-observation-pin.json").read_bytes())
+    raw=package.joinpath("admission-observation-v1.json").read_bytes()
+    _require(pin=={"provider":"LFC-Reg-System","source_commit":PIN_SOURCE,
+                  "contract_sha256":PIN_SHA,"status":"local-candidate-only"}
+             and sha256(raw).hexdigest()==PIN_SHA)
+    contract=compile_contract(json.loads(raw))
+    operation=contract.operation("admissionSummary")
+    _require(contract.provider=="LFC-Reg-System" and set(contract.operations)=={(PATH,"post")}
+             and operation.security==("staffBearer",) and operation.permissions==("reg.registration.manage",))
+    return operation
+
 
 def validate_observation(value,org,event,now):
     """Return the exact validated report and age in seconds, never infer access."""
     parse_id(org);parse_id(event)
+    validate_payload(candidate_operation().responses["200"],value)
     _require(type(now) is int and 0<=now<253402300800)
     _require(type(value) is dict and set(value)=={"schema_version","provider","synthetic_only","observation"}
              and type(value["schema_version"]) is int and value["schema_version"]==1

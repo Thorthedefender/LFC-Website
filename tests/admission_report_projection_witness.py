@@ -1,21 +1,25 @@
 """Exact local Registration owning output → Staff dashboard HTML witness.
 
-Supply the preserved local Registration 013.14 checkout and exact
+Supply the preserved local Registration 013.15 checkout and exact
 Foundation65 on PYTHONPATH. No transport or live authorization claim.
 """
 from pathlib import Path
+from hashlib import sha256
 import subprocess,sys
 from lfc_foundation.security import SecretValue
 from website.editorial.authority import Scope
 from website.integration.staff_sessions import StaffSession
 from website.presentation.operations import staff_dashboard
 
-REG="7e995ae6a7668a117ea1b99680d76f535c7d8790"
+REG="1d75b22cd43034f1e5504cb32a1fc9f9f8a892e3"
 
 def main(root):
     text=subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()
     if text!=REG or subprocess.check_output(["git","-C",str(root),"status","--porcelain"],text=True).strip():
         raise SystemExit("Exact clean Registration candidate required")
+    contract=root/"src/reg_system/reporting/admission-observation-v1.json"
+    from website.integration.admission_observation import PIN_SHA
+    assert sha256(contract.read_bytes()).hexdigest()==PIN_SHA
     sys.path[:0]=[str(root/"src"),str(root/"tests")]
     from round4_admission_metrics import AdmissionMetricsTest
     f=AdmissionMetricsTest()
@@ -40,7 +44,7 @@ def main(root):
         assert f.actor not in page and f.operator not in page and token not in page
         assert "Stale observation" in staff_dashboard(view,session,ctx,now+61,admission_observation=payload).decode()
         assert "Admission observation unavailable" in staff_dashboard({**view,"event_id":f.other.event_id},session,ctx,now,admission_observation=payload).decode()
-        print("Exact local Reg 013.14 authorized aggregate, unique/direct/reconciled/rejected/duplicate dashboard rows, privacy, stale and wrong-event display passed.")
+        print("Exact local Reg 013.15 authorized aggregate, unique/direct/reconciled/rejected/duplicate dashboard rows, privacy, stale and wrong-event display passed.")
     finally:f.doCleanups()
 
 if __name__=="__main__":main(Path(sys.argv[1]).resolve())
