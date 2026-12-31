@@ -50,10 +50,52 @@ class ReceiptBreakdown(unittest.TestCase):
 
     def test_recorded_partial_refund_not_recomputed(self):
         value=payload()
-        value.update(payment_status="refunded",refunded_minor=500,net_paid_minor=1750)
+        value.update(payment_status="captured",refunded_minor=500,net_paid_minor=1750)
         result=render(value)
         self.assertIn("<dt>Refunded</dt><dd>$5.00 USD</dd>",result)
         self.assertIn("<dt>Net paid</dt><dd>$17.50 USD</dd>",result)
+
+    def test_full_refund(self):
+        value=payload()
+        value.update(payment_status="refunded",refunded_minor=2250,net_paid_minor=0)
+        self.assertIn("<dt>Net paid</dt><dd>$0.00 USD</dd>",render(value))
+
+    def test_receipt_claim_requires_confirmed_order(self):
+        value=payload()
+        value.update(status="pending",status_label="Awaiting payment confirmation")
+        with self.assertRaisesRegex(ValueError,"INCONSISTENT_RECEIPT"):
+            render(value)
+
+    def test_payment_arithmetic_and_states(self):
+        for changes in (
+            {"payment_status":"refunded","refunded_minor":500,"net_paid_minor":1750},
+            {"payment_status":"captured","refunded_minor":2250,"net_paid_minor":0},
+            {"payment_status":"not-required"},
+            {"payment_status":"pending"},
+            {"captured_minor":2000,"net_paid_minor":2000},
+            {"refunded_minor":2300,"net_paid_minor":0},
+            {"net_paid_minor":2000},
+            {"total_minor":2249},
+            {"discount_minor":2500},
+        ):
+            with self.subTest(changes=changes),self.assertRaisesRegex(ValueError,"INCONSISTENT_RECEIPT"):
+                render({**payload(),**changes})
+
+    def test_line_arithmetic_and_totals(self):
+        for changes in ({"total_minor":1999},{"discount_minor":2500},
+                        {"subtotal_minor":2500,"total_minor":2100}):
+            value=payload()
+            value["items"][0].update(changes)
+            with self.subTest(changes=changes),self.assertRaisesRegex(ValueError,"INCONSISTENT_RECEIPT"):
+                render(value)
+
+    def test_requested_order_bound_to_provider_response(self):
+        from website.integration.registration import RegistrationClient
+        client=object.__new__(RegistrationClient)
+        client.portal_call=lambda *args:payload()
+        self.assertEqual(client.receipt(None,None,ORDER)["order_id"],ORDER)
+        with self.assertRaisesRegex(ValueError,"INVALID_RECEIPT_ORDER"):
+            client.receipt(None,None,HOLD)
 
     def test_pending_not_presented_as_receipt(self):
         result=render(payload(pending=True))

@@ -61,4 +61,6 @@ class RegistrationClient:
         return value
 
     def receipt(self,token,session,order):
-        return self.portal_call(token,session,"orders",order,"view")
+        value=self.portal_call(token,session,"orders",order,"view")
+        if value["order_id"]!=order:raise ValueError("INVALID_RECEIPT_ORDER")
+        return value

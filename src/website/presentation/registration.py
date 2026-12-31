@@ -92,7 +92,39 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
     return layout("/attendee","Attendee account",body,realm="attendee",status=notice or "Verified test session; no real payments",training_only=training_only)
 
 
+def _validate_recorded_receipt(value):
+    """A structurally valid provider payload need not describe a coherent receipt."""
+    def amount(row,key):
+        number=row[key]
+        if type(number) is not int or not 0<=number<=9007199254740991:
+            raise ValueError("INCONSISTENT_RECEIPT")
+        return number
+
+    subtotal,discount,tax,fee,total,captured,refunded,net=(
+        amount(value,key) for key in ("subtotal_minor","discount_minor","tax_minor","fee_minor",
+                                     "total_minor","captured_minor","refunded_minor","net_paid_minor"))
+    payment=value["payment_status"]
+    coherent_payment=(payment=="not-required" and total==captured==refunded==0
+        or payment=="captured" and total>0 and captured==total and refunded<captured
+        or payment=="refunded" and total>0 and captured==total and refunded==captured)
+    if (value["status"]!="confirmed" or value["currency"]!="USD" or discount>subtotal
+        or subtotal-discount+tax+fee!=total or captured-refunded!=net or not coherent_payment):
+        raise ValueError("INCONSISTENT_RECEIPT")
+    items=value["items"]
+    if type(items) is not list or len(items)>20:raise ValueError("INCONSISTENT_RECEIPT")
+    line_subtotals=line_discounts=0
+    for item in items:
+        if type(item) is not dict or not 1<=amount(item,"quantity")<=10:
+            raise ValueError("INCONSISTENT_RECEIPT")
+        sub,disc,line_total=(amount(item,key) for key in ("subtotal_minor","discount_minor","total_minor"))
+        if disc>sub or sub-disc!=line_total:raise ValueError("INCONSISTENT_RECEIPT")
+        line_subtotals+=sub;line_discounts+=disc
+    if items and (line_subtotals!=subtotal or line_discounts!=discount):
+        raise ValueError("INCONSISTENT_RECEIPT")
+
+
 def receipt_page(value,lines=None,session=None,*,training_only=False):
+    if value["receipt_available"]:_validate_recorded_receipt(value)
     body='<p>'+escape(value["status_label"])+'</p><p>Order total: '+money(value["total_minor"])+'</p><p>Payment: '+escape(value["payment_status"])+'</p>'
     if value["receipt_available"]:
         body+='<p>Receipt available for this order.</p><section aria-label="Recorded receipt"><h2>Receipt line items</h2>'
