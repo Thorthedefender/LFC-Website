@@ -29,12 +29,16 @@ class RegistrationClient:
         parse_timestamp(result["as_of"])
         tiers=result["tiers"]
         if type(tiers) is not list or len(tiers)>500:raise ValueError("INVALID_CATALOG")
+        seen=set()
         for tier in tiers:
             if (type(tier) is not dict or set(tier)!=set(self.manifest["tier_fields"]) or type(tier["name"]) is not str or not 1<=len(tier["name"])<=100
                 or tier["currency"]!="USD" or type(tier["price_minor"]) is not int or not 0<=tier["price_minor"]<=9007199254740991
-                or type(tier["remaining"]) is not int or tier["remaining"]<0 or type(tier["eligibility"]) is not str):
+                or type(tier["remaining"]) is not int or tier["remaining"]<0 or type(tier["eligibility"]) is not str
+                or tier["eligibility"] not in ("verified-attendee","terms-v1")):
                 raise ValueError("INVALID_CATALOG")
-            parse_id(tier["tier_id"])
+            tier_id=parse_id(tier["tier_id"])
+            if tier_id in seen:raise ValueError("INVALID_CATALOG")
+            seen.add(tier_id)
         return result
 
     def command(self,token,action,body):

@@ -17,7 +17,7 @@ class Page(HTMLParser):
 
 def tier(name, remaining, price=0):
     return {"name":name,"remaining":remaining,"price_minor":price,
-            "tier_id":"11111111-1111-4111-8111-111111111111"}
+            "tier_id":"11111111-1111-4111-8111-111111111111","eligibility":"verified-attendee"}
 
 def page(tiers, *, training=True, profile=True):
     session=SimpleNamespace(csrf="synthetic-form-value", order_id=None, hold_ids=[])

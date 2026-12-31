@@ -1,6 +1,6 @@
 """Semantic, escaped attendee forms and authoritative receipt views."""
 from html import escape
-from lfc_foundation.values import new_id
+from lfc_foundation.values import new_id,parse_id
 from .pages import layout
 from .badge_qr import badge_qr
 
@@ -18,9 +18,19 @@ def form(action,csrf,body,button):
     return '<form method="post" action="/attendee/'+action+'">'+hidden("csrf",csrf)+body+'<button class="button" type="submit">'+escape(button)+'</button></form>'
 
 
+def ticket_identity(tier):
+    # These are owning catalog requirements, not an eligibility decision.
+    requirements={"verified-attendee":"Verified attendee required",
+                  "terms-v1":"Registration terms required"}
+    requirement=requirements.get(tier["eligibility"])
+    if requirement is None:raise ValueError("INVALID_CATALOG")
+    return ('<p>Ticket reference: <code>'+escape(parse_id(tier["tier_id"]))+
+            '</code></p><p>'+requirement+'. Registration-System checks eligibility.</p>')
+
+
 def catalog_page(view,*,training_only=False):
     if training_only and any(t["price_minor"]!=0 for t in view["tiers"]):raise ValueError("FREE_TRAINING_CATALOG_REQUIRED")
-    items=''.join('<article><h2>'+escape(t["name"])+'</h2><p>'+('Free training admission' if training_only else money(t["price_minor"]))+'</p><p>Remaining: '+str(t["remaining"])+'</p>'+('<p>Currently no tickets available.</p>' if t["remaining"]==0 else '')+'</article>' for t in view["tiers"])
+    items=''.join('<article><h2>'+escape(t["name"])+'</h2><p>'+('Free training admission' if training_only else money(t["price_minor"]))+'</p><p>Remaining: '+str(t["remaining"])+'</p>'+ticket_identity(t)+('<p>Currently no tickets available.</p>' if t["remaining"]==0 else '')+'</article>' for t in view["tiers"])
     return layout("/registration","Ticket availability",'<p>Current Registration-System catalog. Prices and quantities are authoritative at checkout.</p><section class="cards" aria-label="Tickets">'+
                   (items or '<p>No tickets currently listed.</p>')+'</section><p><a href="/attendee">Attendee access</a></p>',
                   status="Current provider availability",training_only=training_only)
@@ -54,7 +64,7 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
         body+='<p role="status">Create your event profile before reserving tickets. <a href="#display-name">Go to event profile</a>.</p>'
     if not catalog["tiers"]:body+='<p>No tickets currently listed.</p>'
     for t in catalog["tiers"]:
-        body+='<article><h3>'+escape(t["name"])+'</h3><p>'+('Free' if training_only else money(t["price_minor"]))+' · '+str(t["remaining"])+' remaining</p>'
+        body+='<article><h3>'+escape(t["name"])+'</h3><p>'+('Free' if training_only else money(t["price_minor"]))+' · '+str(t["remaining"])+' remaining</p>'+ticket_identity(t)
         if t["remaining"]>0 and profile is not None:
             # Every rendered form owns a stable replay identifier; Reg validates scope and capacity.
             req=new_id();limit=min(10,t["remaining"])
