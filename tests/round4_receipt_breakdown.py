@@ -111,6 +111,44 @@ class ReceiptBreakdown(unittest.TestCase):
         self.assertEqual(result.count('action="/attendee/order-badge"'),2)
         self.assertIn('name="slot" value="2"',result)
 
+    def badge_result(self,value,lines):
+        return render(value,lines=lines,session=SimpleNamespace(csrf="fixture"))
+
+    def test_different_order_observation_cannot_show_badge_actions(self):
+        result=self.badge_result(payload(),{"order_id":HOLD,"state":"confirmed","lines":[{"hold_id":TIER,"quantity":2}]})
+        self.assertIn("Badge choices unavailable; refresh this order.",result)
+        self.assertNotIn('action="/attendee/order-badge"',result)
+
+    def test_changed_order_state_holds_badge_choices(self):
+        for value,state in ((payload(pending=True),"confirmed"),(payload(),"pending")):
+            with self.subTest(state=state):
+                result=self.badge_result(value,{"order_id":ORDER,"state":state,"lines":[{"hold_id":HOLD,"quantity":2}]})
+                self.assertIn("Badge choices unavailable; refresh this order.",result)
+                self.assertNotIn('action="/attendee/order-badge"',result)
+
+    def test_duplicate_hold_and_mismatched_quantities_hold_badges(self):
+        cases=([{"hold_id":HOLD,"quantity":1}],
+               [{"hold_id":HOLD,"quantity":1},{"hold_id":HOLD,"quantity":1}],
+               [{"hold_id":HOLD,"quantity":True}],
+               [])
+        for lines in cases:
+            with self.subTest(lines=lines):
+                result=self.badge_result(payload(),{"order_id":ORDER,"state":"confirmed","lines":lines})
+                self.assertIn("Badge choices unavailable; refresh this order.",result)
+                self.assertNotIn('action="/attendee/order-badge"',result)
+
+    def test_receipt_refund_cannot_present_badge_choices(self):
+        for payment,amount in (("captured",500),("refunded",2250)):
+            value=payload();value.update(payment_status=payment,refunded_minor=amount,net_paid_minor=2250-amount)
+            result=self.badge_result(value,{"order_id":ORDER,"state":"confirmed","lines":[{"hold_id":HOLD,"quantity":2}]})
+            self.assertIn("Registration-System must review admission after a refund.",result)
+            self.assertNotIn('action="/attendee/order-badge"',result)
+
+    def test_consistent_pending_order_never_offers_badges(self):
+        result=self.badge_result(payload(pending=True),{"order_id":ORDER,"state":"pending","lines":[{"hold_id":HOLD,"quantity":2}]})
+        self.assertNotIn('action="/attendee/order-badge"',result)
+        self.assertNotIn("Badge choices unavailable; refresh this order.",result)
+
     def test_no_line_items_explicit(self):
         value=payload(training=True);value["items"]=[]
         self.assertIn("No recorded receipt line items.",render(value))

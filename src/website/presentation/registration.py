@@ -133,6 +133,34 @@ def _validate_recorded_receipt(value):
         raise ValueError("INCONSISTENT_RECEIPT")
 
 
+def _reviewed_badge_lines(value,lines):
+    """Hold actions when two owning observations cannot be compared safely.
+
+    Both owning responses order lines by hold ID, but receipt line items
+    deliberately do not expose hold IDs. Compare their quantity sequence,
+    the order reference and state; final eligibility remains with Reg.
+    """
+    if (type(lines) is not dict or set(lines)!={"order_id","state","lines"}
+            or lines["order_id"]!=value["order_id"] or lines["state"]!=value["status"]):
+        return None
+    rows=lines["lines"]
+    if type(rows) is not list or len(rows)>20:return None
+    refs=[]
+    for line in rows:
+        if (type(line) is not dict or set(line)!={"hold_id","quantity"}
+                or type(line["quantity"]) is not int or not 1<=line["quantity"]<=10):
+            return None
+        try:refs.append(parse_id(line["hold_id"]))
+        except ValueError:return None
+    if refs!=sorted(set(refs)):return None
+    items=value["items"]
+    if (type(items) is not list or len(items)>20 or
+            any(type(item) is not dict or type(item.get("quantity")) is not int for item in items)
+            or [row["quantity"] for row in rows]!=[item["quantity"] for item in items]):
+        return None
+    return rows
+
+
 def receipt_page(value,lines=None,session=None,*,training_only=False):
     if value["receipt_available"]:_validate_recorded_receipt(value)
     body='<p>'+escape(value["status_label"])+'</p><p>Order total: '+money(value["total_minor"])+'</p><p>Payment: '+escape(value["payment_status"])+'</p>'
@@ -152,16 +180,17 @@ def receipt_page(value,lines=None,session=None,*,training_only=False):
         body+='</dl><p>Amounts are returned by Registration-System for this test order.</p></section>'
     else:
         body+='<p>Receipt not yet available.</p>'
-    if lines is not None and session is not None and lines.get("state")=="confirmed":
-        from lfc_foundation.values import parse_id
-        parse_id(lines["order_id"])
-        rows=lines.get("lines")
-        if type(rows) is not list or len(rows)>20:raise ValueError("INVALID_ORDER_LINES")
-        for line in rows:
-            if type(line) is not dict or set(line)!={"hold_id","quantity"} or type(line["quantity"]) is not int or not 1<=line["quantity"]<=10:raise ValueError("INVALID_ORDER_LINE")
-            parse_id(line["hold_id"])
-            for slot in range(1,line["quantity"]+1):
-                body+=form("order-badge",session.csrf,hidden("order_id",lines["order_id"])+hidden("hold_id",line["hold_id"])+hidden("slot",str(slot)),"Request signed badge "+str(slot))
+    if lines is not None and session is not None:
+        rows=_reviewed_badge_lines(value,lines)
+        if rows is None:
+            body+='<p role="status">Badge choices unavailable; refresh this order.</p>'
+        elif value["status"]=="confirmed" and value["receipt_available"]:
+            if value["refunded_minor"]>0:
+                body+='<p role="status">Registration-System must review admission after a refund.</p>'
+            else:
+                for line in rows:
+                    for slot in range(1,line["quantity"]+1):
+                        body+=form("order-badge",session.csrf,hidden("order_id",value["order_id"])+hidden("hold_id",line["hold_id"])+hidden("slot",str(slot)),"Request signed badge "+str(slot))
     body+='<p><a href="/attendee">Return to account</a></p>'
     return layout("/attendee","Registration receipt",body,realm="attendee",training_only=training_only)
 
