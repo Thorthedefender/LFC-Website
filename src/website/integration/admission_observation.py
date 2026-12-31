@@ -15,7 +15,8 @@ COUNTS=("recorded_rows","confirmed_rows","unique_confirmed_badges",
         "direct_confirmed_badges","reconciled_confirmed_badges","duplicate_rows",
         "rejected_rows","unclassified_rows")
 PIN_SHA="9e30ac98317d89112ee83a6776e98807e9ca5e2d7eee1965da09739f7741578a"
-PIN_SOURCE="1d75b22cd43034f1e5504cb32a1fc9f9f8a892e3"
+PIN_SOURCE="4b52bee3b82b356e46feb3865b4e6045b978cf05"
+PIN_TREE="fed4b256a81d873b44f5f19c5a6f576b7f2611dc"
 PATH="/staff/v1/orgs/{org_id}/events/{event_id}/admission-summary/{resource_id}"
 OBS_FIELDS={"as_of","scope","windows","record_integrity","unknown_time_rows",
             "direct_recording_rate","lane_breakdown_available","arrival_time_verified"}
@@ -32,7 +33,7 @@ def candidate_operation():
     pin=json.loads(package.joinpath("admission-observation-pin.json").read_bytes())
     raw=package.joinpath("admission-observation-v1.json").read_bytes()
     _require(pin=={"provider":"LFC-Reg-System","source_commit":PIN_SOURCE,
-                  "contract_sha256":PIN_SHA,"status":"local-candidate-only"}
+                  "contract_sha256":PIN_SHA,"source_tree":PIN_TREE,"status":"published-candidate-only"}
              and sha256(raw).hexdigest()==PIN_SHA)
     contract=compile_contract(json.loads(raw))
     operation=contract.operation("admissionSummary")

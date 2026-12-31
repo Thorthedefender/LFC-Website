@@ -89,6 +89,29 @@ class AdmissionsDashboard(unittest.TestCase):
         o["windows"]["all"]=rows(MAX_MINOR+1)
         self.assertIn("Admission observation unavailable",self.render(value))
 
+    def test_published_commit_and_tree_pin_tampering_held(self):
+        import json
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from importlib.resources import files
+        from unittest.mock import patch
+        from website.integration.admission_observation import PIN_SOURCE,PIN_TREE
+        package=files("website.integration")
+        self.assertEqual(PIN_SOURCE,"4b52bee3b82b356e46feb3865b4e6045b978cf05")
+        self.assertEqual(PIN_TREE,"fed4b256a81d873b44f5f19c5a6f576b7f2611dc")
+        with TemporaryDirectory() as root:
+            directory=Path(root)
+            for name in ("admission-observation-v1.json","admission-observation-pin.json"):
+                (directory/name).write_bytes(package.joinpath(name).read_bytes())
+            pin=directory/"admission-observation-pin.json"
+            exact=json.loads(pin.read_bytes())
+            with patch("website.integration.admission_observation.files",return_value=directory):
+                self.assertIn("Elevated direct recorded activity",self.render(envelope()))
+                for key in ("source_commit","source_tree"):
+                    bad={**exact,key:"0"*40}
+                    pin.write_text(json.dumps(bad))
+                    self.assertIn("Admission observation unavailable",self.render(envelope()))
+
     def test_modified_candidate_copy_is_held_before_render(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path

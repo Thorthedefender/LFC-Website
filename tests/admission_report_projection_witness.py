@@ -1,6 +1,6 @@
 """Exact local Registration owning output → Staff dashboard HTML witness.
 
-Supply the preserved local Registration 013.15 checkout and exact
+Supply the verified published Registration 013.15 checkout and exact
 Foundation65 on PYTHONPATH. No transport or live authorization claim.
 """
 from pathlib import Path
@@ -11,14 +11,15 @@ from website.editorial.authority import Scope
 from website.integration.staff_sessions import StaffSession
 from website.presentation.operations import staff_dashboard
 
-REG="1d75b22cd43034f1e5504cb32a1fc9f9f8a892e3"
+REG="4b52bee3b82b356e46feb3865b4e6045b978cf05"
 
 def main(root):
     text=subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()
     if text!=REG or subprocess.check_output(["git","-C",str(root),"status","--porcelain"],text=True).strip():
         raise SystemExit("Exact clean Registration candidate required")
     contract=root/"src/reg_system/reporting/admission-observation-v1.json"
-    from website.integration.admission_observation import PIN_SHA
+    from website.integration.admission_observation import PIN_SHA,PIN_TREE
+    assert subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD^{tree}"],text=True).strip()==PIN_TREE
     assert sha256(contract.read_bytes()).hexdigest()==PIN_SHA
     sys.path[:0]=[str(root/"src"),str(root/"tests")]
     from round4_admission_metrics import AdmissionMetricsTest

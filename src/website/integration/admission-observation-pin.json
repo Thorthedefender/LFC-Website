@@ -1,6 +1,7 @@
 {
   "provider": "LFC-Reg-System",
-  "source_commit": "1d75b22cd43034f1e5504cb32a1fc9f9f8a892e3",
+  "source_commit": "4b52bee3b82b356e46feb3865b4e6045b978cf05",
   "contract_sha256": "9e30ac98317d89112ee83a6776e98807e9ca5e2d7eee1965da09739f7741578a",
-  "status": "local-candidate-only"
+  "status": "published-candidate-only",
+  "source_tree": "fed4b256a81d873b44f5f19c5a6f576b7f2611dc"
 }
