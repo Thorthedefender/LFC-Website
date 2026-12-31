@@ -101,20 +101,29 @@ def vendors(raw):
 def names(view,item):
     return next((r.title for r in view.panels if r.id==item.application),"Application "+item.application),next((r.name for r in view.rooms if r.id==item.room),"Room "+item.room)
 
+def _panel_label(row):
+    return row.title+" · "+row.state+" · "+str(row.minutes)+" minutes"
+
+def _item_label(view,item):
+    title,room=names(view,item)
+    return (title+" ["+item.application+"] · "+room+" ["+item.room+"] · "+item.starts+" to "+item.ends+" UTC · "+item.state+" · revision "+str(item.revision))
+
 def choices(view,action,field):
     if view.truncated:return ()
     if type(view) is Program:
-        if action=="panel-review":return tuple((r.id,r.title) for r in view.panels if r.state=="pending")
+        if action=="panel-review":return tuple((r.id,_panel_label(r)) for r in view.panels if r.state=="pending")
         if action=="panel-schedule":
             if field=="room":return tuple((r.id,r.name+" · capacity "+str(r.capacity)) for r in view.rooms)
             booked={r.application for r in view.items}
-            return tuple((r.id,r.title) for r in view.panels if r.state=="approved" and r.id not in booked)
-        return tuple((r.id,names(view,r)[0]+" · "+names(view,r)[1]+" · "+r.state+" · revision "+str(r.revision)) for r in view.items
+            return tuple((r.id,_panel_label(r)) for r in view.panels if r.state=="approved" and r.id not in booked)
+        return tuple((r.id,_item_label(view,r)) for r in view.items
                      if (r.state=="scheduled" if action=="panel-publish" else r.state in ("scheduled","published")))
     rows=[]
     for r in view.applications:
         good=(r.review=="pending" if action=="vendor-review" else r.review=="approved" and r.allocation=="allocated" and r.fee==0 if action=="vendor-publish" else r.allocation in ("allocated","published") if action=="vendor-cancel" else r.allocation in ("allocated","published") and r.fee is not None and r.fee>0)
-        if good:rows.append((r.id,r.name+" · "+r.review+" · "+str(r.allocation or "not allocated")))
+        if good:
+            fee=" · allocation fee "+str(r.fee)+" minor units (not payment settlement)" if r.fee is not None else ""
+            rows.append((r.id,r.name+" · "+r.kind+" · "+r.review+" · "+str(r.allocation or "not allocated")+fee))
     return tuple(rows)
 
 def _selected(view,action,field,value):
@@ -142,9 +151,20 @@ def prepare(view,action,fields,*,item_id=None):
         payload["revision"]=next(i.revision for i in view.items if i.id==payload["item_id"]);labels.append(("Observed revision",str(payload["revision"])))
     return payload,tuple(labels)
 
+def _target_snapshot(view,action,payload):
+    """Bind reviewed facts without depending on display-string separators."""
+    if type(view) is Program:
+        if action in ("panel-review","panel-schedule"):
+            application=next(p for p in view.panels if p.id==payload["application"])
+            if action=="panel-review":return (application,)
+            return (application,next(r for r in view.rooms if r.id==payload["room"]))
+        item=next(i for i in view.items if i.id==payload["item_id"])
+        return (item,next(p for p in view.panels if p.id==item.application),next(r for r in view.rooms if r.id==item.room))
+    return (next(r for r in view.applications if r.id==payload["application"]),)
+
 @dataclass(frozen=True)
 class Review:
-    section:str;action:str;reference:str;fields:tuple;payload:tuple;labels:tuple;expires:int
+    section:str;action:str;reference:str;fields:tuple;payload:tuple;labels:tuple;observed:tuple;expires:int
 
 class ProgramReview:
     def __init__(self,actor):
@@ -178,7 +198,7 @@ def invoke(client,session,context,section,fields,clock):
             payload,labels=prepare(current,action,record)
             now=int(clock())
             if now>=session.expires:raise ConsoleDenied("PROGRAM_EXPIRED")
-            state.review=Review(section,action,new_id(),tuple(record.items()),tuple(payload.items()),labels,min(session.expires,now+30));state.sent=False
+            state.review=Review(section,action,new_id(),tuple(record.items()),tuple(payload.items()),labels,_target_snapshot(current,action,payload),min(session.expires,now+30));state.sent=False
             return current,None
         if cmd not in ("program-confirm","program-cancel-review") or set(fields)!={"csrf","command","reference"}:raise ValueError("INVALID_PROGRAM_FORM")
         review=state.active(int(clock()))
@@ -187,8 +207,10 @@ def invoke(client,session,context,section,fields,clock):
             state.review=None;return view(client,session,section),{"state":"review-cancelled"}
         current=view(client,session,section)
         expected=dict(review.payload)
-        actual,_=prepare(current,review.action,dict(review.fields),item_id=expected.get("item_id") if review.action=="panel-schedule" else None)
-        if actual!=expected or int(clock())>=review.expires:raise ValueError("CURRENT_SELECTION_CHANGED")
+        actual,labels=prepare(current,review.action,dict(review.fields),item_id=expected.get("item_id") if review.action=="panel-schedule" else None)
+        if actual!=expected or labels!=review.labels or _target_snapshot(current,review.action,actual)!=review.observed or int(clock())>=review.expires:
+            state.review=None
+            raise ValueError("CURRENT_SELECTION_CHANGED")
         state.sent=True # single submit for exact reviewed action; unknown response must not be blindly replayed
         result=client.call(session.token,session.scope,review.action,expected,session.reg_token if review.action=="vendor-verify" else None)
         if int(clock())>=session.expires:raise ConsoleDenied("PROGRAM_EXPIRED")
