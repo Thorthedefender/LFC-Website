@@ -96,7 +96,23 @@ def staff_dashboard(view,session=None,context=None,now=0,notice=None,*,admission
             tasks+='<h3>'+title+' ('+str(len(rows))+' shown)</h3>'
             tasks+=list_items(rows,lambda r:escape(r["title"])+" — "+escape(r["state"])+" · revision "+str(r["revision"])+" ["+escape(r["id"])+"]","No tasks in this group.")
     announcements=list_items(view["announcements"],lambda r:"<strong>"+escape(r["title"])+"</strong>: "+escape(r["body"])+" ["+escape(r["id"])+"]","No current announcements.")
-    inventory=list_items(view["inventory"],lambda r:escape(r["name"])+f' ({r["available"]} of {r["total"]} available)'+' ['+escape(r["id"])+']',"No inventory available to this role.")
+    # The provider's bound applies to the whole operational projection.
+    # Returned counts and group headings must not imply complete stock.
+    inventory='<p>Inventory records shown: '+str(len(view["inventory"]))+'</p>'
+    if view["truncated"]:
+        inventory+='<p>Overall response limited; inventory completeness is not established.</p>'
+    if not view["inventory"]:
+        inventory+='<p>No inventory records returned for this role.</p>'
+    else:
+        def stock_label(r):
+            return escape(r["name"])+f' ({r["available"]} of {r["total"]} available)'+' ['+escape(r["id"])+']'
+        for title,choose in (
+                ("Exhausted",lambda r:r["available"]==0),
+                ("Partially checked out",lambda r:0<r["available"]<r["total"]),
+                ("Fully available",lambda r:r["available"]==r["total"] and r["available"]>0)):
+            rows=sorted((r for r in view["inventory"] if choose(r)),key=lambda r:r["id"])
+            inventory+='<h3>'+title+' ('+str(len(rows))+' shown)</h3>'
+            inventory+=list_items(rows,stock_label,"No records in this group.")
     msg="Limited operational projection." if view["truncated"] else "Current authorized operational projection."
     return layout("/staff/operations","Staff operations",'<p><a href="/staff/operations">Refresh current operations</a> · <a href="/staff/console">Staff console</a></p><section><h2>Tasks</h2>'+tasks+
                   '</section>'+admission_panel(admission_observation,session,context,now,view.get("event_id"))+panel(view,session,context,now)+'<section><h2>Announcements</h2>'+announcements+'</section>'+notice_panel(view,session,context,now)+'<section><h2>Inventory</h2>'+inventory+'</section>',realm="staff",status=notice or msg)
