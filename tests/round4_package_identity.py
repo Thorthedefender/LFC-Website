@@ -9,16 +9,16 @@ from hashlib import sha256
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED = "0.1.0-dev.41"
+EXPECTED = "0.1.0-dev.42"
 
 class PackageIdentity(unittest.TestCase):
     def test_source_and_exact_provider_identity(self):
         from website import VERSION
         self.assertEqual(VERSION, EXPECTED)
         pins = json.loads((ROOT / "src/website/integration/common-runtime-pin.json").read_text())
-        self.assertEqual(pins["LFC-Staff-System"]["version"], "0.1.0-dev.39")
-        self.assertEqual(pins["LFC-Reg-System"]["version"], "0.1.0-dev.35")
-        self.assertEqual(pins["foundation"]["version"], "0.1.0-dev.65")
+        self.assertEqual(pins["LFC-Staff-System"]["version"], "0.1.0-dev.40")
+        self.assertEqual(pins["LFC-Reg-System"]["version"], "0.1.0-dev.36")
+        self.assertEqual(pins["foundation"]["version"], "0.1.0-dev.67")
 
     def test_two_unsigned_builds_and_archive_members(self):
         with tempfile.TemporaryDirectory() as temp:
