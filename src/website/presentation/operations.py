@@ -95,8 +95,8 @@ def staff_dashboard(view,session=None,context=None,now=0,notice=None,*,admission
             rows=[r for r in view["tasks"] if r["state"] in states]
             tasks+='<h3>'+title+' ('+str(len(rows))+' shown)</h3>'
             tasks+=list_items(rows,lambda r:escape(r["title"])+" — "+escape(r["state"])+" · revision "+str(r["revision"])+" ["+escape(r["id"])+"]","No tasks in this group.")
-    announcements=list_items(view["announcements"],lambda r:"<strong>"+escape(r["title"])+"</strong>: "+escape(r["body"]),"No current announcements.")
-    inventory=list_items(view["inventory"],lambda r:escape(r["name"])+f' ({r["available"]} of {r["total"]} available)',"No inventory available to this role.")
+    announcements=list_items(view["announcements"],lambda r:"<strong>"+escape(r["title"])+"</strong>: "+escape(r["body"])+" ["+escape(r["id"])+"]","No current announcements.")
+    inventory=list_items(view["inventory"],lambda r:escape(r["name"])+f' ({r["available"]} of {r["total"]} available)'+' ['+escape(r["id"])+']',"No inventory available to this role.")
     msg="Limited operational projection." if view["truncated"] else "Current authorized operational projection."
     return layout("/staff/operations","Staff operations",'<p><a href="/staff/operations">Refresh current operations</a> · <a href="/staff/console">Staff console</a></p><section><h2>Tasks</h2>'+tasks+
                   '</section>'+admission_panel(admission_observation,session,context,now,view.get("event_id"))+panel(view,session,context,now)+'<section><h2>Announcements</h2>'+announcements+'</section>'+notice_panel(view,session,context,now)+'<section><h2>Inventory</h2>'+inventory+'</section>',realm="staff",status=notice or msg)
