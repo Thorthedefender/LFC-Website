@@ -32,6 +32,11 @@ def run(candidate,staff_package,reg_package):
             assert sha256(raw).hexdigest()==pin["contracts"][target] and raw==(ROOT/"src/website/integration"/target).read_bytes()
         staff_pin=json.loads(archive.read("reg_system/integration/staff-provider-pin.json"))
         assert sha256(staff_package.read_bytes()).hexdigest()==staff_pin["artifact_sha256"]
+    return run_suite(candidate,staff_package,reg_package,expected_migrations=list(range(1,11)))
+
+
+def run_suite(candidate,staff_package,reg_package,*,expected_migrations):
+    """Local fixture only; caller verifies exact package or source inputs."""
     with verified_foundation(candidate) as (_,assets):
         sys.path.insert(0,str(staff_package));sys.path.insert(0,str(reg_package))
         from lfc_foundation.config import Config
@@ -91,7 +96,7 @@ def run(candidate,staff_package,reg_package):
                 self.addCleanup(close)
                 self.client=StaffEventClient(f"https://127.0.0.1:{server.server_port}",lambda:SecretValue(token.encode()),TlsClientPolicy(ca_file=cert),profile="test")
                 self.reg=LocalStore(StoreConfig(self.reg_root,"LFC-Reg-System","test"));self.addCleanup(self.reg.close)
-                self.assertEqual(migrate(self.reg)["applied"],[1,2,3,4,5,6,7,8,9,10]);self.repo=RegRepository(self.reg)
+                self.assertEqual(migrate(self.reg)["applied"],expected_migrations);self.repo=RegRepository(self.reg)
                 self.repo.refresh_event(self.scope,self.client,"2027-01-01T00:00:00.000Z")
                 self.epoch=1800000000
                 self.clock=lambda:self.epoch
@@ -184,6 +189,11 @@ def run(candidate,staff_package,reg_package):
                                     self.assertEqual(status,200);self.assertIn(b"Order: pending",html)
                                     self.assertIn(b"Simulate test payment",html)
                                     self.assertEqual(request("/attendee/test-payment",cookie,{"csrf":csrf,"cart_id":session.cart_id,"card":"synthetic forbidden"})[0],400)
+                                    # A pending order cannot be discarded by a concurrent tab.
+                                    old_cart=session.cart_id
+                                    status,html=request("/attendee/new-cart",cookie,{"csrf":csrf,"cart_id":old_cart})
+                                    self.assertEqual(status,200);self.assertIn(b"unresolved holds or payment",html)
+                                    self.assertEqual(session.cart_id,old_cart)
                                     status,html=request("/attendee/test-payment",cookie,{"csrf":csrf,"cart_id":session.cart_id})
                                     self.assertEqual(status,200);self.assertIn(b"Synthetic payment: captured",html)
                                     receipt=f"/attendee/orders/{session.order_id}"
@@ -200,6 +210,24 @@ def run(candidate,staff_package,reg_package):
                                     self.assertEqual(request("/attendee/privacy",cookie,{"csrf":csrf,"attendee_id":session.profile_id,"request_id":new_id(),"kind":"delete-review"})[0],200)
                                     self.assertIn(b"Request signed badge 1",request(receipt,cookie)[1])
                                     self.assertEqual(request("/attendee/order-badge",cookie,{"csrf":csrf,"order_id":session.order_id,"hold_id":hs,"slot":"1"})[0],200)
+                                    counts=lambda:tuple(self.reg.connection.execute("SELECT count(*) FROM "+table).fetchone()[0]
+                                                         for table in ("ticket_holds","carts","reg_orders","order_lines","payment_intents","badges"))
+                                    before=counts()
+                                    status,html=request("/attendee/new-cart",cookie,{"csrf":csrf,"cart_id":old_cart})
+                                    self.assertEqual(status,200);self.assertIn(b"New cart ready",html)
+                                    current_cart=session.cart_id
+                                    self.assertNotEqual(current_cart,old_cart)
+                                    # Five old forms, including badge response handling, exercise the
+                                    # real Website HTTP route instead of only calling dispatch.
+                                    old_fields={"csrf":csrf,"cart_id":old_cart}
+                                    for action,fields in (("reserve",reserve),("checkout",old_fields),
+                                                          ("new-cart",old_fields),("test-payment",old_fields),
+                                                          ("badge",{**old_fields,"hold_id":hs})):
+                                        status,html=request("/attendee/"+action,cookie,fields)
+                                        self.assertEqual(status,200);self.assertIn(b"Cart changed. Refresh your account before retrying.",html)
+                                        self.assertEqual(session.cart_id,current_cart)
+                                    self.assertEqual(counts(),before)
+                                    self.assertIn(b"Receipt available",request(receipt,cookie)[1])
                                     self.assertEqual(request("/attendee/logout",cookie,{"csrf":csrf})[0],200)
                                     self.assertEqual(request("/attendee",cookie)[0],403)
                                     returning=sessions.open(one);return_cookie=sessions.cookie(returning).split(";",1)[0]
