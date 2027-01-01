@@ -31,6 +31,7 @@ class Provider:
         if name=="reserve":return {"status":"held","reservation_id":body["request_id"]}
         if name=="cart-create":return {"state":"created"}
         if name=="cart-add":return {"state":"added"}
+        if name=="cart-remove":return {"state":"removed"}
         if name=="test-payment":return {"state":"captured"}
         if name=="badge-issue":return {"credential":"fixture"}
         raise AssertionError(name)
@@ -42,7 +43,7 @@ class CartForms(TestCase):
         self.p=Provider(self.s);self.tier=new_id()
     def forms(self,state="confirmed"):
         s=self.s
-        return Forms(account_page(s,{"orders":[{"order_id":s.order_id,"state":state,"total_minor":0}]},
+        return Forms(account_page(s,{"orders":[{"order_id":s.order_id,"state":state,"total_minor":0}] if state else []},
             {"tiers":[{"tier_id":self.tier,"name":"Fixture","price_minor":0,"remaining":3,"eligibility":"verified-attendee"}]},
             {"profile":{"attendee_id":s.profile_id,"revision":0,"display_name":"Fixture"}},training_only=False)).forms
     def act(self,action,fields):return dispatch(self.p,self.s,action,fields)
@@ -72,6 +73,35 @@ class CartForms(TestCase):
         rows=self.forms();rows["test-payment"]=self.forms("pending")["test-payment"]
         for a in ("checkout","new-cart","reserve","test-payment","badge"):
             self.assertEqual(rows[a]["cart_id"],self.s.cart_id)
+    def test_open_cart_removal_exact_form_and_retry(self):
+        hold=self.s.hold_ids[0];fields=self.forms(None)["cart-remove"]
+        self.assertEqual(fields["cart_id"],self.s.cart_id)
+        self.assertEqual(fields["hold_id"],hold)
+        self.assertNotIn("cart-remove",self.forms("pending"))
+        self.assertNotIn("cart-remove",self.forms("confirmed"))
+        self.p.command=lambda *args:{"state":"not-found"}
+        self.assertEqual(self.act("cart-remove",fields),"Cart removal not confirmed. Refresh or retry the same item.")
+        self.assertEqual(self.s.hold_ids,[hold])
+        self.p.command=Provider(self.s).command
+        self.assertEqual(self.act("cart-remove",fields),"Cart item removed.")
+        self.assertEqual(self.s.hold_ids,[])
+        self.assertNotIn("cart-remove",self.forms(None))
+        self.assertEqual(self.act("cart-remove",fields),"Cart item no longer listed. Refresh your account.")
+    def test_training_removal_route_and_incomplete_history(self):
+        from website.private_attendee_bench import POSTS
+        self.assertIn("/attendee/cart-remove",POSTS)
+        profile={"profile":{"attendee_id":self.s.profile_id,"revision":0,"display_name":"Fixture"}}
+        complete=Forms(account_page(self.s,{"orders":[]},{"tiers":[]},profile,training_only=True)).forms
+        self.assertEqual(complete["cart-remove"]["hold_id"],self.s.hold_ids[0])
+        limited=Forms(account_page(self.s,{"orders":[],"truncated":True},{"tiers":[]},profile,training_only=True)).forms
+        self.assertNotIn("cart-remove",limited)
+    def test_remove_old_cart_or_unknown_reference_not_dispatched(self):
+        fields=self.forms(None)["cart-remove"]
+        self.assertEqual(self.act("cart-remove",{**fields,"hold_id":new_id()}),"Cart item no longer listed. Refresh your account.")
+        self.assertEqual(self.p.calls,[])
+        self.s.cart_id=new_id()
+        self.assertEqual(self.act("cart-remove",fields),"Cart changed. Refresh your account before retrying.")
+        self.assertEqual(self.p.calls,[])
     def test_missing_or_malformed_reference_denied_before_provider(self):
         fields=self.forms()["checkout"];fields.pop("cart_id",None)
         with self.assertRaises(ValueError):self.act("checkout",fields)

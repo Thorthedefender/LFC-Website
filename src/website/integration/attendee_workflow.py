@@ -2,13 +2,13 @@
 from hmac import compare_digest
 from lfc_foundation.values import parse_id,new_id
 
-CART_ACTIONS=frozenset(("reserve","checkout","new-cart","test-payment","badge"))
+CART_ACTIONS=frozenset(("reserve","cart-remove","checkout","new-cart","test-payment","badge"))
 CART_CHANGED="Cart changed. Refresh your account before retrying."
 
 FIELDS={"profile":{"display_name"},"profile-change":{"attendee_id","display_name","expected_revision"},
         "consent":{"attendee_id","purpose","state","policy_version","expected_revision"},
         "privacy":{"attendee_id","request_id","kind"},"order-cancel":{"order_id"},
-        "order-badge":{"order_id","hold_id","slot"},"new-cart":set(),"reserve":{"tier_id","request_id","quantity"},"checkout":set(),"test-payment":set(),"badge":{"hold_id"},"logout":set()}
+        "order-badge":{"order_id","hold_id","slot"},"new-cart":set(),"reserve":{"tier_id","request_id","quantity"},"cart-remove":{"hold_id"},"checkout":set(),"test-payment":set(),"badge":{"hold_id"},"logout":set()}
 
 
 def dispatch(client,session,action,fields):
@@ -74,6 +74,16 @@ def dispatch(client,session,action,fields):
             added=call("cart-add",{"cart_id":session.cart_id,"hold_id":hold})
             if added.get("state")=="added" and hold not in session.hold_ids:session.hold_ids.append(hold)
             return "Cart: "+str(added.get("state","unavailable"))
+        if action=="cart-remove":
+            hold=parse_id(body["hold_id"])
+            if hold not in session.hold_ids:
+                return "Cart item no longer listed. Refresh your account."
+            result=call("cart-remove",{"cart_id":session.cart_id,"hold_id":hold})
+            if result=={"state":"removed"}:
+                session.hold_ids.remove(hold)
+                return "Cart item removed."
+            # A provider failure or ambiguous response is not proof of removal.
+            return "Cart removal not confirmed. Refresh or retry the same item."
         if action=="checkout":
             result=call("checkout",{"cart_id":session.cart_id,"order_id":session.order_id})
             if result.get("state") in ("pending","confirmed","expired","cancelled") and (

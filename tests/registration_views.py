@@ -35,7 +35,7 @@ def run(candidate,staff_package,reg_package):
     return run_suite(candidate,staff_package,reg_package,expected_migrations=list(range(1,11)))
 
 
-def run_suite(candidate,staff_package,reg_package,*,expected_migrations):
+def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_retry=False):
     """Local fixture only; caller verifies exact package or source inputs."""
     with verified_foundation(candidate) as (_,assets):
         sys.path.insert(0,str(staff_package));sys.path.insert(0,str(reg_package))
@@ -185,6 +185,36 @@ def run_suite(candidate,staff_package,reg_package,*,expected_migrations):
                                     status,html=request("/attendee/reserve",cookie,reserve);self.assertEqual(status,200);self.assertIn(b"Cart: added",html)
                                     self.assertEqual(request("/attendee/reserve",cookie,reserve)[0],200)
                                     self.assertIn(b"Remaining: 2",request("/registration")[1])
+                                    # Render a second distinct ticket and use the actual
+                                    # browser's exact removal form (not an inferred ID).
+                                    from round4_cart_form_binding import Forms
+                                    second=Forms(request("/attendee",cookie)[1]).forms["reserve"]
+                                    second["quantity"]="1"
+                                    status,html=request("/attendee/reserve",cookie,second)
+                                    self.assertEqual(status,200)
+                                    removal=Forms(html).forms["cart-remove"]
+                                    self.assertEqual(removal["hold_id"],second["request_id"])
+                                    self.assertIn(b"Remaining: 1",request("/registration")[1])
+                                    if removal_retry:
+                                        original=client.command
+                                        def lost(proof,action,body):
+                                            result=original(proof,action,body)
+                                            if action=="cart-remove":
+                                                self.assertEqual(result,{"state":"removed"})
+                                                raise RuntimeError("Synthetic lost acknowledgement")
+                                            return result
+                                        from unittest.mock import patch
+                                        with patch.object(client,"command",side_effect=lost):
+                                            self.assertEqual(request("/attendee/cart-remove",cookie,removal)[0],503)
+                                        self.assertIn(second["request_id"],session.hold_ids)
+                                        self.assertIn(b"Remaining: 2",request("/registration")[1])
+                                    status,html=request("/attendee/cart-remove",cookie,removal)
+                                    self.assertEqual(status,200);self.assertIn(b"Cart item removed.",html)
+                                    self.assertNotIn(second["request_id"],session.hold_ids)
+                                    self.assertIn(b"Remaining: 2",request("/registration")[1])
+                                    status,html=request("/attendee/cart-remove",cookie,removal)
+                                    self.assertEqual(status,200);self.assertIn(b"Cart item no longer listed.",html)
+                                    self.assertEqual(len(session.hold_ids),1)
                                     status,html=request("/attendee/checkout",cookie,{"csrf":csrf,"cart_id":session.cart_id})
                                     self.assertEqual(status,200);self.assertIn(b"Order: pending",html)
                                     self.assertIn(b"Simulate test payment",html)
@@ -217,12 +247,12 @@ def run_suite(candidate,staff_package,reg_package,*,expected_migrations):
                                     self.assertEqual(status,200);self.assertIn(b"New cart ready",html)
                                     current_cart=session.cart_id
                                     self.assertNotEqual(current_cart,old_cart)
-                                    # Five old forms, including badge response handling, exercise the
+                                    # Six old forms, including badge response handling, exercise the
                                     # real Website HTTP route instead of only calling dispatch.
                                     old_fields={"csrf":csrf,"cart_id":old_cart}
                                     for action,fields in (("reserve",reserve),("checkout",old_fields),
                                                           ("new-cart",old_fields),("test-payment",old_fields),
-                                                          ("badge",{**old_fields,"hold_id":hs})):
+                                                          ("badge",{**old_fields,"hold_id":hs}),("cart-remove",removal)):
                                         status,html=request("/attendee/"+action,cookie,fields)
                                         self.assertEqual(status,200);self.assertIn(b"Cart changed. Refresh your account before retrying.",html)
                                         self.assertEqual(session.cart_id,current_cart)

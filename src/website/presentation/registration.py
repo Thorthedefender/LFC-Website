@@ -74,13 +74,19 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
                 '<p id="help-'+req+'">Up to '+str(limit)+(' ticket' if limit==1 else ' tickets')+' per request. Current availability is rechecked by Registration-System.</p>',"Reserve and add to cart")
         elif t["remaining"]==0:body+='<p>Currently no tickets available.</p>'
         body+='</article>'
+    rows=history.get("orders",[])
+    if type(rows) is not list or len(rows)>100:raise ValueError("INVALID_HISTORY")
     body+='</section><section><h2>Current cart</h2><p>Reservation and final amounts are verified by Registration-System.</p>'
     if profile is not None:
+        # These references are transient browser-session acknowledgements,
+        # not a live quantity/price projection. Reg owns removal and release.
+        if history.get("truncated") is not True and not any(r["order_id"]==session.order_id for r in rows):
+            for hold in session.hold_ids:
+                ref=parse_id(hold)
+                body+='<article><p>Reserved item reference: <code>'+escape(ref)+'</code></p>'+form("cart-remove",csrf,cart_fields+hidden("hold_id",ref),"Remove reserved item")+'</article>'
         body+=form("checkout",csrf,cart_fields,"Review and create order")+form("new-cart",csrf,cart_fields,"Start another cart")
     else:body+='<p>Cart actions will be available after the event profile is created.</p>'
     body+='</section><section><h2>Registration history</h2>'
-    rows=history.get("orders",[])
-    if type(rows) is not list or len(rows)>100:raise ValueError("INVALID_HISTORY")
     body+='<p>Orders shown: '+str(len(rows))+'</p>'
     limited=history.get("truncated") is True
     if limited:body+='<p role="status">Additional orders are omitted from this provider response.</p>'
