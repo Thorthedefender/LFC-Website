@@ -2,7 +2,7 @@
 from html import escape
 from itertools import groupby
 from .registration import hidden
-from ..integration.shift_workspace import authority,READ,MANAGE,DIRECTORY
+from ..integration.shift_workspace import authority,selected,READ,MANAGE,DIRECTORY
 from ..integration.console import ConsoleDenied
 
 def form(session,command,body,label):
@@ -20,17 +20,18 @@ def pick(action,key,choices):
 
 def panel(session,context,current,now):
     body='<section aria-label="Owning shift projection"><h2>Current scoped shifts</h2>'
-    if current is None:return body+'<p>Refresh the shift workspace to load the current owning projection.</p></section>'
-    if current.limited:body+='<p>Limited shift list. Target actions are disabled.</p>'
-    # The typed provider projection has canonical UTC timestamps. Sort only
-    # the retained rows for display; never imply the limited list is complete.
-    ordered=sorted(current.shifts,key=lambda r:(r.starts,r.id))
-    body+='<p>Shifts shown: '+str(len(ordered))+'</p>'
-    if not ordered:body+='<p>No accessible shifts.</p>'
-    for day,rows in groupby(ordered,key=lambda r:r.starts[:10]):
-        items=tuple(rows)
-        body+='<h3>'+escape(day)+' UTC ('+str(len(items))+' shown)</h3><ul>'+''.join('<li>'+escape(shift_name(r))+'</li>' for r in items)+'</ul>'
-    body+='<p>Listed capacity is the shift maximum, not available places. The owning provider checks capacity and overlapping assignments.</p></section>'
+    if current is None:body+='<p>Refresh the shift workspace to load the current owning projection.</p></section>'
+    else:
+        if current.limited:body+='<p>Limited shift list. Target actions are disabled.</p>'
+        # The typed provider projection has canonical UTC timestamps. Sort only
+        # the retained rows for display; never imply the limited list is complete.
+        ordered=sorted(current.shifts,key=lambda r:(r.starts,r.id))
+        body+='<p>Shifts shown: '+str(len(ordered))+'</p>'
+        if not ordered:body+='<p>No accessible shifts.</p>'
+        for day,rows in groupby(ordered,key=lambda r:r.starts[:10]):
+            items=tuple(rows)
+            body+='<h3>'+escape(day)+' UTC ('+str(len(items))+' shown)</h3><ul>'+''.join('<li>'+escape(shift_name(r))+'</li>' for r in items)+'</ul>'
+        body+='<p>Listed capacity is the shift maximum, not available places. The owning provider checks capacity and overlapping assignments.</p></section>'
     try:state=authority(session,context,now)
     except ConsoleDenied:return body
     with state.lock:review=state.active(now);attempted=state.sent and state.review is not None
@@ -39,9 +40,19 @@ def panel(session,context,current,now):
         exact=hidden("reference",review.reference)
         body+='<section aria-label="Exact shift review"><h2>Review exact '+escape(label.lower())+'</h2><p>'+escape(shift_name(review.shift))+'</p>'
         if review.member:body+='<p>'+escape(member_name(review.member))+'</p>'
-        return body+'<p>Expires within 30 seconds; no mutation sent yet.</p>'+form(session,"shift-confirm-target",exact,"Confirm exact shift operation")+form(session,"shift-cancel-target",exact,"Cancel unsent shift review")+'</section>'
+        payload={"shift":review.shift.id}
+        if review.member:payload["member"]=review.member.id
+        matches=False
+        if current is not None:
+            try:matches=selected(current,review.action,payload,set(context["scope_hints"]))==(review.shift,review.member)
+            except (ValueError,ConsoleDenied):pass
+        if matches:
+            body+='<p>Expires within 30 seconds; no mutation sent yet.</p>'+form(session,"shift-confirm-target",exact,"Confirm exact shift operation")
+        else:
+            body+='<p role="status">Review no longer matches a complete current owning selection. No mutation sent; cancel and review again.</p>'
+        return body+form(session,"shift-cancel-target",exact,"Cancel unsent shift review")+'</section>'
     if attempted:body+='<p role="status">Previous shift operation attempted. Refresh current owning state; no automatic retry.</p>'
-    if current.limited or not current.shifts:return body
+    if current is None or current.limited or not current.shifts:return body
     opts=tuple((r.id,shift_name(r)) for r in ordered)
     body+=form(session,"shift-review-target",hidden("action","shift-apply")+pick("shift-apply","shift",opts),"Review shift request")
     if MANAGE in context["scope_hints"]:
