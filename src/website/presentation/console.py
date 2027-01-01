@@ -1,5 +1,6 @@
 """Staff-only semantic console controls; no client-side authority."""
 from html import escape
+from lfc_foundation.values import new_id
 from .pages import layout
 from .registration import hidden
 from .desk import desk_panel
@@ -79,6 +80,34 @@ def personnel_directory(raw):
     return body+'</section>'
 
 
+def application_outcome(result):
+    if type(result) is not dict or set(result)!={"application","submission","state"} or result["submission"] not in ("panel-apply","vendor-apply"):return None
+    state=result["state"]
+    messages={"pending":"Recorded for review.","approved":"Approved by Staff.","rejected":"Rejected by Staff.",
+              "conflict":"No new submission confirmed. The reference does not match the original application.",
+              "unavailable":"No new submission confirmed. The Staff provider reports the request unavailable."}
+    if state not in messages:return None
+    panel=result["submission"]=="panel-apply"
+    limit="Approval is not a scheduled panel." if panel else "Approval is not a payment or booth confirmation."
+    return ('<section aria-label="Application receipt"><h2>'+("Panel" if panel else "Vendor")+' application receipt</h2>'
+            '<p>Application reference: <code>'+escape(result["application"])+'</code></p><p>Owning state: <strong>'+escape(state)+'</strong>. '+messages[state]+'</p><p>'+limit+'</p></section>')
+
+
+def application_field(command,name):
+    ident=command+"-"+name
+    label={"application":"Application reference (save for retry)","pool":"Known booth pool reference","minutes":"Duration (minutes)","booths":"Booths requested"}.get(name,name.title())
+    head='<label for="'+ident+'">'+escape(label)+'</label>'
+    attrs=' required id="'+ident+'" name="'+name+'"'
+    if name=="application":return head+'<input'+attrs+' value="'+new_id()+'" maxlength="36" autocomplete="off" spellcheck="false">'
+    if name=="pool":return head+'<input'+attrs+' maxlength="36" autocomplete="off" spellcheck="false">'
+    if name=="kind":return head+'<select'+attrs+'><option value="artist">Artist</option><option value="dealer">Dealer</option></select>'
+    if name in ("minutes","booths"):
+        lo,hi=(15,180) if name=="minutes" else (1,10)
+        return head+'<input'+attrs+' type="number" min="'+str(lo)+'" max="'+str(hi)+'" step="1">'
+    if name=="description":return head+'<textarea'+attrs+' maxlength="500"></textarea>'
+    return head+'<input'+attrs+' maxlength="100">'
+
+
 def console_page(session,context,section=None,result=None,desk_result=None,program_view=None,program_now=0,shift_view=None,directory_read=False):
     hints=set(context["scope_hints"])
     nav="<nav aria-label=\"Staff console\"><ul>"+''.join('<li><a href="/staff/console/'+s+'">'+escape(s.title())+"</a></li>" for s in SECTIONS if _allowed(s,hints))+"</ul></nav>"
@@ -92,12 +121,17 @@ def console_page(session,context,section=None,result=None,desk_result=None,progr
             if "staff.membership.read" not in hints:raise ValueError("SECTION_DENIED")
             content+=personnel_directory(result)
         elif result is not None:
-            typed=shift_outcome(result) if section=="shifts" else None
+            typed=shift_outcome(result) if section=="shifts" else application_outcome(result) if section=="applications" else None
             content+=typed if typed is not None else '<section aria-label="Authoritative result">'+safe_value(result)+'</section>'
+        if section=="applications":
+            content+='<p>Save the application reference and exact details before submitting. Reuse the same reference and unchanged details to reconcile a lost response; do not submit again with a new reference. This is scoped Staff test intake only. Vendor application approval is not a payment or booth confirmation.</p>'
         for command,permission,fields,label in FORMS[section]:
             if permission and permission not in hints:continue
             content+='<form method="post" action="/staff/console/'+section+'">'+hidden("csrf",session.csrf)+hidden("command",command)
             for name in fields:
+                if section=="applications":
+                    content+=application_field(command,name)
+                    continue
                 ident=command+"-"+name
                 content+='<label for="'+ident+'">'+escape(name.replace("_"," ").title())+'</label>'
                 if name in BOOL:content+='<select id="'+ident+'" name="'+name+'"><option value="true">Approve</option><option value="false">Reject</option></select>'
