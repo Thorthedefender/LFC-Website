@@ -2,7 +2,7 @@
 from html import escape
 from lfc_foundation.values import new_id
 from .pages import layout
-from .registration import hidden
+from .registration import hidden,money
 from .desk import desk_panel
 from .program import panel as program_panel
 from .shifts import panel as shift_panel,outcome as shift_outcome
@@ -108,12 +108,49 @@ def application_field(command,name):
     return head+'<input'+attrs+' maxlength="100">'
 
 
+def refund_receipt(result):
+    if type(result) is not dict or set(result)!={"refund_request","payment","amount_minor","delivery","state"}:return None
+    # The integration adapter supplies exact validated reference and typed
+    # owning envelope. The displayed amount is submitted, not paid/refunded.
+    state=result["state"];delivery=result["delivery"]
+    if delivery=="responded":
+        if state in ("conflict","unavailable"):
+            message="No new refund request confirmed. Check the exact retained reference."
+        elif state=="requested":message="Recorded for separate two-party review."
+        elif state=="approved":message="Recorded state, not authorization to execute; the owning provider rechecks approval."
+        elif state=="submitted":message="Settlement is not yet confirmed."
+        elif state=="settled":message="Owning synthetic refund request is recorded as settled."
+        else:return None
+        status='Owning state: <strong>'+escape(state)+'</strong>. '+message
+    elif delivery in ("pending","unknown","rejected","conflict") and state is None:
+        status="No owning refund state confirmed. Transport delivery: "+escape(delivery)+"."
+    else:return None
+    return ('<section aria-label="Synthetic refund request receipt"><h2>Synthetic refund request receipt</h2>'
+            '<p>Request reference: <code>'+escape(result["refund_request"])+'</code></p>'
+            '<p>Payment reference: <code>'+escape(result["payment"])+'</code></p>'
+            '<p>Submitted amount: '+money(result["amount_minor"])+'</p><p>'+status+'</p>'
+            '<p>Recorded state, not authorization for a new refund or approval. Retain the exact details for recovery.</p></section>')
+
+
+def refund_field(name,result):
+    ident="desk-refund-request-"+name
+    label={"request_id":"Request reference (save for retry)","payment_id":"Exact payment reference","amount_minor":"Requested amount (USD cents)"}[name]
+    head='<label for="'+ident+'">'+label+'</label>'
+    attrs=' required id="'+ident+'" name="'+name+'"'
+    if name=="amount_minor":
+        value=str(result["amount_minor"]) if result is not None else ""
+        return head+'<input'+attrs+' type="number" min="1" max="999999999999999" step="1" value="'+escape(value,quote=True)+'">'
+    value=(result["refund_request" if name=="request_id" else "payment"] if result is not None else new_id() if name=="request_id" else "")
+    return head+'<input'+attrs+' maxlength="36" autocomplete="off" spellcheck="false" value="'+escape(value,quote=True)+'">'
+
+
 def console_page(session,context,section=None,result=None,desk_result=None,program_view=None,program_now=0,shift_view=None,directory_read=False):
     hints=set(context["scope_hints"])
     nav="<nav aria-label=\"Staff console\"><ul>"+''.join('<li><a href="/staff/console/'+s+'">'+escape(s.title())+"</a></li>" for s in SECTIONS if _allowed(s,hints))+"</ul></nav>"
     content='<p>Event: '+escape(context["event_label"])+' · Role: '+escape(context["role"])+'</p>'+nav
     if section is not None:
         if section not in SECTIONS or not _allowed(section,hints):raise ValueError("SECTION_DENIED")
+        refund_view=refund_receipt(result) if section=="desk" else None
         if section=="desk":content+=desk_panel(session,context,desk_result)
         if section=="shifts":content+=shift_panel(session,context,shift_view,program_now)
         if section in ("program","vendors") and session.program is not None and session.program.actor==context["actor_id"] and context["staff_mfa"] is True:content+=program_panel(session,section,program_view,program_now)
@@ -121,14 +158,19 @@ def console_page(session,context,section=None,result=None,desk_result=None,progr
             if "staff.membership.read" not in hints:raise ValueError("SECTION_DENIED")
             content+=personnel_directory(result)
         elif result is not None:
-            typed=shift_outcome(result) if section=="shifts" else application_outcome(result) if section=="applications" else None
+            typed=shift_outcome(result) if section=="shifts" else application_outcome(result) if section=="applications" else refund_view
             content+=typed if typed is not None else '<section aria-label="Authoritative result">'+safe_value(result)+'</section>'
         if section=="applications":
             content+='<p>Save the application reference and exact details before submitting. Reuse the same reference and unchanged details to reconcile a lost response; do not submit again with a new reference. This is scoped Staff test intake only. Vendor application approval is not a payment or booth confirmation.</p>'
+        if section=="desk" and "reg.refund.request" in hints:
+            content+='<p>Save the request reference, exact payment reference and amount before submitting. If a response is lost, reuse those same details; do not create a replacement refund request blindly. All refunds are synthetic TEST only and require owning-provider approval.</p>'
         for command,permission,fields,label in FORMS[section]:
             if permission and permission not in hints:continue
             content+='<form method="post" action="/staff/console/'+section+'">'+hidden("csrf",session.csrf)+hidden("command",command)
             for name in fields:
+                if command=="desk-refund-request":
+                    content+=refund_field(name,result if refund_view is not None else None)
+                    continue
                 if section=="applications":
                     content+=application_field(command,name)
                     continue

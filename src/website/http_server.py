@@ -356,6 +356,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403,{"code":"DENIED"})
         session=self.server.staff_sessions.get(self.headers.get("Cookie"))
         if session is None:return self._json(403,{"code":"DENIED"})
+        fields={}
         try:
             if (len(self.headers.get_all("Content-Length",[]))!=1 or self.headers.get("Transfer-Encoding") is not None
                 or self.headers.get("Content-Type")!="application/x-www-form-urlencoded"):raise ValueError
@@ -393,6 +394,8 @@ class Handler(BaseHTTPRequestHandler):
         except TaskConflict:return self.respond(409,layout("/staff","Current task changed",'<p>The reviewed task is no longer current. No transition confirmed. <a href="/staff/operations">Refresh the workboard</a> and review again.</p>',realm="staff"),"text/html; charset=utf-8")
         except DeskUnavailable:return self.respond(503,layout("/staff","Exact desk result unavailable","<p>No success inferred. Return to the <a href=\"/staff/console/desk\">registration desk</a> to retry the exact saved replacement.</p>",realm="staff"),"text/html; charset=utf-8")
         except Exception:
+            if section=="desk" and fields.get("command")=="desk-refund-request":
+                return self.respond(503,layout("/staff","Synthetic refund request result unavailable",'<p>No owning refund state confirmed. Return to the <a href="/staff/console/desk">registration desk</a> and reuse the same saved request reference, payment reference and amount. Do not create a new request to resolve an uncertain response.</p>',realm="staff"),"text/html; charset=utf-8")
             if section=="operations":return self.respond(503,layout("/staff","Owning workboard result unavailable",'<p>No success inferred. <a href="/staff/operations">Refresh current owning workboard</a> and check task state or reconcile the exact retained notice operation.</p>',realm="staff"),"text/html; charset=utf-8")
             if section=="shifts":return self.respond(503,layout("/staff","Owning shift result unavailable",'<p>No success inferred. <a href="/staff/console/shifts">Refresh current shift workspace</a> before another review.</p>',realm="staff"),"text/html; charset=utf-8")
             if section in ("program","vendors"):return self.respond(503,layout("/staff","Owning result unavailable",'<p>No success inferred. Return to the <a href="/staff/console/'+section+'">owning workspace</a> and refresh current state before attempting another action.</p>',realm="staff"),"text/html; charset=utf-8")
