@@ -166,6 +166,16 @@ def _target_snapshot(view,action,payload):
 class Review:
     section:str;action:str;reference:str;fields:tuple;payload:tuple;labels:tuple;observed:tuple;expires:int
 
+def matches_review(current,review):
+    """Use the same exact target comparison for rendering and submission."""
+    if current is None or current.truncated:return False
+    expected=dict(review.payload)
+    try:
+        actual,labels=prepare(current,review.action,dict(review.fields),item_id=expected.get("item_id") if review.action=="panel-schedule" else None)
+        return actual==expected and labels==review.labels and _target_snapshot(current,review.action,actual)==review.observed
+    except (ValueError,StopIteration):
+        return False
+
 class ProgramReview:
     def __init__(self,actor):
         self.actor=_id(actor);self.lock=RLock();self.review=None;self.sent=False
@@ -207,8 +217,7 @@ def invoke(client,session,context,section,fields,clock):
             state.review=None;return view(client,session,section),{"state":"review-cancelled"}
         current=view(client,session,section)
         expected=dict(review.payload)
-        actual,labels=prepare(current,review.action,dict(review.fields),item_id=expected.get("item_id") if review.action=="panel-schedule" else None)
-        if actual!=expected or labels!=review.labels or _target_snapshot(current,review.action,actual)!=review.observed or int(clock())>=review.expires:
+        if not matches_review(current,review) or int(clock())>=review.expires:
             state.review=None
             raise ValueError("CURRENT_SELECTION_CHANGED")
         state.sent=True # single submit for exact reviewed action; unknown response must not be blindly replayed

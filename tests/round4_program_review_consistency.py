@@ -2,7 +2,8 @@
 import copy
 import unittest
 from types import SimpleNamespace
-from website.integration.program_workspace import ProgramReview, invoke
+from website.integration.program_workspace import ProgramReview, invoke, program, vendors
+from website.presentation.program import panel
 from round4_staff_program_directory import ident, sample
 
 class Provider:
@@ -67,6 +68,35 @@ class ExactReview(unittest.TestCase):
         self.confirm()
         self.assertEqual(self.provider.writes,[('panel-review',{'application':ident(11),'approve':True})])
         with self.assertRaises(ValueError):self.confirm()
+    def rendered(self, raw=None):
+        view=None if raw is None else (program(raw) if self.section=="program" else vendors(raw))
+        return panel(self.session,self.section,view,self.clock)
+    def assert_held(self, raw):
+        html=self.rendered(raw)
+        self.assertNotIn('value="program-confirm"',html)
+        self.assertIn('value="program-cancel-review"',html)
+        self.assertEqual(self.provider.writes,[])
+    def test_current_review_render_and_changed_or_limited_selection(self):
+        self.review('program',self.pending(),'panel-review',{'application':ident(11),'approve':'true'})
+        self.assertIn('value="program-confirm"',self.rendered(self.provider.raw))
+        self.provider.raw['rooms'][1]['name']='Unrelated change'
+        self.assertIn('value="program-confirm"',self.rendered(self.provider.raw))
+        self.provider.raw['applications'][0]['minutes']=90
+        self.assert_held(self.provider.raw)
+        self.provider.raw['truncated']=True
+        self.assert_held(self.provider.raw)
+        self.assert_held(None)
+        self.invoke({'command':'program-cancel-review','reference':self.reference})
+        self.assertIsNone(self.session.program.review)
+    def test_settled_or_missing_vendor_selection_is_not_confirmable(self):
+        raw={'applications':[{'id':ident(1),'name':'Fixture vendor','kind':'dealer','review_state':'pending','allocation_state':None,'fee_minor':None}],'truncated':False}
+        self.review('vendors',raw,'vendor-review',{'application':ident(1),'approve':'true'})
+        self.assertIn('value="program-confirm"',self.rendered(raw))
+        self.provider.raw['applications'][0]['review_state']='rejected'
+        self.assert_held(self.provider.raw)
+        self.provider.raw['applications']=[]
+        self.assert_held(self.provider.raw)
+        self.denied()
     def test_expiry_still_prevents_send(self):
         self.review('program',self.pending(),'panel-review',{'application':ident(11),'approve':'true'})
         self.clock=130

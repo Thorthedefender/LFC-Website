@@ -2,7 +2,7 @@
 from html import escape
 from itertools import groupby
 from .registration import hidden,money
-from ..integration.program_workspace import ACTIONS,Program,choices
+from ..integration.program_workspace import ACTIONS,Program,choices,matches_review
 
 def _form(session,section,command,body,label):
     return '<form method="post" action="/staff/console/'+section+'">'+hidden("csrf",session.csrf)+hidden("command",command)+body+'<button type="submit" class="button">'+escape(label)+'</button></form>'
@@ -14,8 +14,8 @@ def _choice(action,key,options):
 def panel(session,section,view,now):
     state=session.program
     body='<section aria-label="Owning management projection"><h2>'+("Program and rooms" if section=="program" else "Vendor applications")+'</h2>'
-    if view is None:return body+'<p>Refresh this workspace to load the current authorized owning projection.</p></section>'
-    if view.truncated:body+='<p role="status">Limited provider projection; additional rows exist. Existing target mutations disabled until a complete projection is available.</p>'
+    if view is None:body+='<p>Refresh this workspace to load the current authorized owning projection.</p>'
+    if view is not None and view.truncated:body+='<p role="status">Limited provider projection; additional rows exist. Existing target mutations disabled until a complete projection is available.</p>'
     if type(view) is Program:
         # Display only: preserve the owning view and all existing action choices.
         room_names={r.id:r.name for r in view.rooms}
@@ -38,7 +38,7 @@ def panel(session,section,view,now):
             for item in items:
                 body+='<li>'+escape(application_names.get(item.application,"Application label unavailable"))+' · '+escape(room_names.get(item.room,"Room label unavailable"))+' · '+escape(item.state)+' · revision '+str(item.revision)+'<br>'+escape(item.starts)+' to '+escape(item.ends)+'<br>item reference: '+escape(item.id)+' · application reference: '+escape(item.application)+' · room reference: '+escape(item.room)+'</li>'
             body+='</ul>'
-    else:
+    elif view is not None:
         body+='<ul>'
         for r in view.applications:
             body+='<li>'+escape(r.name)+' · '+escape(r.kind)+'<br>Review: '+escape(r.review)+' · Allocation: '+escape(r.allocation or "not allocated")
@@ -53,10 +53,12 @@ def panel(session,section,view,now):
         if review.section!=section:return body+'<p>An exact review is open in the '+escape(review.section)+' workspace. Cancel or confirm there before a different review.</p>'
         body+='<section aria-label="Exact management review"><h2>Review exact '+escape(ACTIONS[review.action][2].lower())+'</h2><p>Owning provider will recheck the selected targets, scope and state. This review expires after 30 seconds; no mutation sent yet.</p><dl>'+''.join('<dt>'+escape(k)+'</dt><dd>'+escape(v)+'</dd>' for k,v in review.labels)+'</dl><p>Review reference: <code>'+escape(review.reference)+'</code></p>'
         exact=hidden("reference",review.reference)
-        return body+_form(session,section,"program-confirm",exact,"Confirm exact operation")+_form(session,section,"program-cancel-review",exact,"Cancel unsent review")+'</section>'
+        if matches_review(view,review):body+=_form(session,section,"program-confirm",exact,"Confirm exact operation")
+        else:body+='<p>Current reviewed targets changed or are unavailable. Confirmation disabled; cancel this unsent review and refresh.</p>'
+        return body+_form(session,section,"program-cancel-review",exact,"Cancel unsent review")+'</section>'
     if previous is not None and previous.section==section:
         body+='<p role="status">An exact operation was attempted. Check the current owning state before creating another. Review reference: <code>'+escape(previous.reference)+'</code>.</p>'
-    if view.truncated:return body
+    if view is None or view.truncated:return body
     for action,(target,fields,label) in ACTIONS.items():
         if target!=section or action=="vendor-verify" and session.reg_token is None:continue
         form=hidden("action",action);usable=True
