@@ -475,7 +475,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.staff_post("operations")
         staff_route=re.fullmatch(r"/staff/console/([a-z-]{1,30})",self.path)
         if staff_route and staff_route.group(1)!="operations":return self.staff_post(staff_route.group(1))
-        route=re.fullmatch(r"/attendee/(profile|profile-change|consent|privacy|reserve|cart-remove|checkout|test-payment|badge|order-badge|order-cancel|new-cart|logout)",self.path)
+        route=re.fullmatch(r"/attendee/(profile|profile-change|consent|privacy|reserve|cart-recover|cart-remove|checkout|test-payment|badge|order-badge|order-cancel|new-cart|logout)",self.path)
         if not route:return self._json(405,{"code":"METHOD_DENIED"})
         if (self.command!="POST" or self.server.attendee_sessions is None or len(self.headers.get_all("Cookie",[]))!=1
             or not self.server.attendee_request_allowed(self,post=True)):

@@ -3,10 +3,11 @@ from hmac import compare_digest
 from lfc_foundation.values import parse_id,new_id
 from .receipt_review import confirmed_badge_rows
 
-CART_ACTIONS=frozenset(("reserve","cart-remove","checkout","new-cart","test-payment","badge"))
+CART_ACTIONS=frozenset(("reserve","cart-recover","cart-remove","checkout","new-cart","test-payment","badge"))
 CART_CHANGED="Cart changed. Refresh your account before retrying."
 CART_ORDERED="Current cart already has an order. Review the order before reserving more tickets."
 CART_UNKNOWN="Current cart status is incomplete. Refresh Registration history before retrying."
+CART_PENDING="Resolve the pending reservation before reserving more tickets, checking out or starting another cart."
 
 def cart_history(history,order_id):
     """Recognize only an explicit owning current order or a complete absence."""
@@ -29,7 +30,7 @@ def cart_history(history,order_id):
 FIELDS={"profile":{"display_name"},"profile-change":{"attendee_id","display_name","expected_revision"},
         "consent":{"attendee_id","purpose","state","policy_version","expected_revision"},
         "privacy":{"attendee_id","request_id","kind"},"order-cancel":{"order_id"},
-        "order-badge":{"order_id","hold_id","slot"},"new-cart":set(),"reserve":{"tier_id","request_id","quantity"},"cart-remove":{"hold_id"},"checkout":set(),"test-payment":set(),"badge":{"hold_id"},"logout":set()}
+        "order-badge":{"order_id","hold_id","slot"},"new-cart":set(),"reserve":{"tier_id","request_id","quantity"},"cart-remove":{"hold_id"},"cart-recover":{"hold_id"},"checkout":set(),"test-payment":set(),"badge":{"hold_id"},"logout":set()}
 
 
 def dispatch(client,session,action,fields):
@@ -39,11 +40,25 @@ def dispatch(client,session,action,fields):
         raise ValueError("INVALID_FORM")
     body={k:fields[k] for k in expected}
     def call(name,values=None):return client.command(session.token,name,session.bind(values))
+    def attach_hold(hold):
+        # Called under the session lock, only for a previously acknowledged
+        # reference. Never issue another reserve request on recovery.
+        if call("cart-create",{"cart_id":session.cart_id})!={"state":"created"}:
+            return "Cart attachment not confirmed. Retry or remove the pending reservation."
+        added=call("cart-add",{"cart_id":session.cart_id,"hold_id":hold})
+        if added=={"state":"added"}:
+            if hold not in session.hold_ids:session.hold_ids.append(hold)
+            session.pending_hold_id=None
+            return "Cart: added"
+        return "Cart attachment not confirmed. Retry or remove the pending reservation."
+
     with session.lock:
         # Browser history and another tab may still refer to a previous cart.
         # Compare before any owning command, while rotation is excluded.
         if action in CART_ACTIONS and parse_id(body.pop("cart_id"))!=session.cart_id:
             return CART_CHANGED
+        if session.pending_hold_id is not None and action in ("reserve","checkout","new-cart"):
+            return CART_PENDING
         if action=="profile":
             result=call("profile-create",{"attendee_id":session.profile_id,"display_name":body["display_name"]})
             return "Profile: "+str(result.get("state","unavailable"))
@@ -98,18 +113,39 @@ def dispatch(client,session,action,fields):
             if result.get("status")!="held":return "Reservation: "+str(result.get("status","unavailable"))
             hold=result.get("reservation_id")
             if hold!=body["request_id"]:raise ValueError("RESERVATION_MISMATCH")
-            if call("cart-create",{"cart_id":session.cart_id}).get("state")!="created":return "Cart unavailable; reservation may remain held until expiry."
-            added=call("cart-add",{"cart_id":session.cart_id,"hold_id":hold})
-            if added.get("state")=="added" and hold not in session.hold_ids:session.hold_ids.append(hold)
-            return "Cart: "+str(added.get("state","unavailable"))
+            # Keep an exact held reference before any cart write. A request
+            # interruption cannot make an attached item invisible at checkout.
+            # An already acknowledged item needs no redundant attachment.
+            if hold in session.hold_ids:return "Cart: added"
+            session.pending_hold_id=hold
+            return attach_hold(hold)
+        if action=="cart-recover":
+            hold=parse_id(body["hold_id"])
+            if hold!=session.pending_hold_id:raise ValueError("PENDING_HOLD_MISMATCH")
+            _,current,limited=cart_history(call("history"),session.order_id)
+            if current is not None:return CART_ORDERED
+            if limited:return CART_UNKNOWN
+            return attach_hold(hold)
         if action=="cart-remove":
             hold=parse_id(body["hold_id"])
-            if hold not in session.hold_ids:
+            pending=hold==session.pending_hold_id
+            if hold not in session.hold_ids and not pending:
                 return "Cart item no longer listed. Refresh your account."
+            # A pending attachment might not have created the cart at all.
+            # Establish the same owned cart before requesting explicit removal,
+            # without making a new reservation or sending an unrelated removal.
+            if pending and call("cart-create",{"cart_id":session.cart_id})!={"state":"created"}:
+                return "Cart removal not confirmed. Refresh or retry the same item."
             result=call("cart-remove",{"cart_id":session.cart_id,"hold_id":hold})
             if result=={"state":"removed"}:
-                session.hold_ids.remove(hold)
+                if hold in session.hold_ids:session.hold_ids.remove(hold)
+                if pending:session.pending_hold_id=None
                 return "Cart item removed."
+            if pending and result=={"state":"not-found"}:
+                # Owning open-cart response: no attachable line was found.
+                # Do not claim release of a standalone reservation.
+                session.pending_hold_id=None
+                return "No attached item found. An unattached reservation may remain held until expiry."
             # A provider failure or ambiguous response is not proof of removal.
             return "Cart removal not confirmed. Refresh or retry the same item."
         if action=="checkout":

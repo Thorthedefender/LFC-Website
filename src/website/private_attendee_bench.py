@@ -20,7 +20,7 @@ from .runtime import WebsiteRuntime
 
 GETS=frozenset(("/","/registration","/attendee","/attendee/signin","/attendee/create","/attendee/password"))
 POSTS=frozenset(("/attendee/signin","/attendee/create","/attendee/password","/attendee/profile",
-                 "/attendee/profile-change","/attendee/reserve","/attendee/cart-remove","/attendee/checkout","/attendee/badge",
+                 "/attendee/profile-change","/attendee/reserve","/attendee/cart-recover","/attendee/cart-remove","/attendee/checkout","/attendee/badge",
                  "/attendee/order-badge","/attendee/new-cart","/attendee/logout"))
 ORDER=re.compile(r"/attendee/orders/[a-f0-9-]{36}")
 

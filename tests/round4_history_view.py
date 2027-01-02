@@ -13,7 +13,7 @@ def order(ref,state="confirmed"):
 
 def view(rows,limited=False,training=True):
     history={"orders":rows,"truncated":limited}
-    session=SimpleNamespace(csrf="fixture",order_id=None,hold_ids=[])
+    session=SimpleNamespace(csrf="fixture",order_id=None,hold_ids=[],pending_hold_id=None)
     return account_page(session,history,{"tiers":[]},{"profile":None},
                         training_only=training).decode()
 

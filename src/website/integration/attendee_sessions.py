@@ -27,6 +27,8 @@ class AttendeeSession:
     # Only transient form references, no owning profile/payment/badge record.
     hold_ids:list=field(default_factory=list)
     peer:str|None=field(default=None,repr=False)
+    # One exact acknowledged hold whose cart attachment is not yet confirmed.
+    pending_hold_id:str|None=field(default=None,repr=False)
 
     def bind(self,fields=None):
         return {"session":self.reg_session.reveal_text(),**(fields or {})}

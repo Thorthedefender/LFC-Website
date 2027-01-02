@@ -3,7 +3,7 @@ from html import escape
 from lfc_foundation.values import new_id,parse_id
 from .pages import layout
 from .badge_qr import badge_qr
-from ..integration.attendee_workflow import cart_history,CART_ORDERED,CART_UNKNOWN
+from ..integration.attendee_workflow import cart_history,CART_ORDERED,CART_UNKNOWN,CART_PENDING
 from ..integration.receipt_review import _validate_recorded_receipt,_reviewed_badge_lines
 
 
@@ -45,6 +45,7 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
     profile=profile_view.get("profile");consents=profile_view.get("consents",[])
     rows,current,limited=cart_history(history,session.order_id)
     cart_open=current is None and not limited
+    pending=session.pending_hold_id
     if profile is None:
         body=form("profile",csrf,'<label for="display-name">Display name</label><input id="display-name" required maxlength="100" name="display_name">',"Create event profile")
     else:
@@ -72,7 +73,7 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
     if not catalog["tiers"]:body+='<p>No tickets currently listed.</p>'
     for t in catalog["tiers"]:
         body+='<article><h3>'+escape(t["name"])+'</h3><p>'+('Free' if training_only else money(t["price_minor"]))+' · '+str(t["remaining"])+' remaining</p>'+ticket_identity(t)
-        if t["remaining"]>0 and profile is not None and cart_open:
+        if t["remaining"]>0 and profile is not None and cart_open and pending is None:
             # Every rendered form owns a stable replay identifier; Reg validates scope and capacity.
             req=new_id();limit=min(10,t["remaining"])
             body+=form("reserve",csrf,cart_fields+hidden("tier_id",t["tier_id"])+hidden("request_id",req)+
@@ -88,7 +89,16 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
             for hold in session.hold_ids:
                 ref=parse_id(hold)
                 body+='<article><p>Reserved item reference: <code>'+escape(ref)+'</code></p>'+form("cart-remove",csrf,cart_fields+hidden("hold_id",ref),"Remove reserved item")+'</article>'
-        body+=form("checkout",csrf,cart_fields,"Review and create order")+form("new-cart",csrf,cart_fields,"Start another cart")
+        if pending is not None:
+            ref=parse_id(pending)
+            body+='<article><h3>Reservation awaiting cart confirmation</h3><p role="status">'+escape(CART_PENDING)+'</p><p>Reservation reference: <code>'+escape(ref)+'</code></p>'
+            if cart_open:
+                fields=cart_fields+hidden("hold_id",ref)
+                body+=form("cart-recover",csrf,fields,"Retry adding this reservation")+form("cart-remove",csrf,fields,"Remove unresolved reservation")
+            else:body+='<p>Refresh Registration history before reconciling this reservation.</p>'
+            body+='</article>'
+        else:
+            body+=form("checkout",csrf,cart_fields,"Review and create order")+form("new-cart",csrf,cart_fields,"Start another cart")
     else:body+='<p>Cart actions will be available after the event profile is created.</p>'
     body+='</section><section><h2>Registration history</h2>'
     body+='<p>Orders shown: '+str(len(rows))+'</p>'

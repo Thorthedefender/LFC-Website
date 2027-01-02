@@ -35,7 +35,7 @@ def run(candidate,staff_package,reg_package):
     return run_suite(candidate,staff_package,reg_package,expected_migrations=list(range(1,11)))
 
 
-def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_retry=False,closed_cart_guard=False,delayed_removal=False):
+def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_retry=False,closed_cart_guard=False,delayed_removal=False,lost_add=False):
     """Local fixture only; caller verifies exact package or source inputs."""
     with verified_foundation(candidate) as (_,assets):
         sys.path.insert(0,str(staff_package));sys.path.insert(0,str(reg_package))
@@ -182,7 +182,40 @@ def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_
                                     self.assertEqual(status,200);self.assertIn(b"Profile: created",html)
                                     req=Inputs(html).fields
                                     reserve={"csrf":csrf,"cart_id":req["cart_id"],"tier_id":req["tier_id"],"request_id":req["request_id"],"quantity":"1"}
-                                    status,html=request("/attendee/reserve",cookie,reserve);self.assertEqual(status,200);self.assertIn(b"Cart: added",html)
+                                    if lost_add:
+                                        from unittest.mock import patch
+                                        from round4_cart_form_binding import Forms
+                                        original=client.command
+                                        def lose_add(proof,action,body):
+                                            result=original(proof,action,body)
+                                            if action=="cart-add":
+                                                self.assertEqual(result,{"state":"added"})
+                                                raise RuntimeError("Synthetic lost cart-add response")
+                                            return result
+                                        with patch.object(client,"command",side_effect=lose_add):
+                                            self.assertEqual(request("/attendee/reserve",cookie,reserve)[0],503)
+                                        self.assertEqual(self.reg.connection.execute(
+                                            "SELECT active FROM cart_items WHERE hold_id=?",(reserve["request_id"],)).fetchone(),(1,))
+                                        self.assertNotIn(reserve["request_id"],session.hold_ids)
+                                        status,html=request("/attendee",cookie);self.assertEqual(status,200)
+                                        forms=Forms(html).forms
+                                        self.assertIn("cart-recover",forms)
+                                        self.assertNotIn("checkout",forms);self.assertNotIn("reserve",forms);self.assertNotIn("new-cart",forms)
+                                        retry=forms["cart-recover"]
+                                        self.assertEqual(retry["hold_id"],reserve["request_id"])
+                                        stale={"csrf":csrf,"cart_id":session.cart_id}
+                                        for action,fields in (("checkout",stale),("new-cart",stale),
+                                                              ("reserve",{**reserve,"request_id":new_id()})):
+                                            status,held=request("/attendee/"+action,cookie,fields)
+                                            self.assertEqual(status,200);self.assertIn(b"Resolve the pending reservation",held)
+                                        self.assertEqual(self.reg.connection.execute("SELECT count(*) FROM reg_orders").fetchone()[0],0)
+                                        self.assertEqual(self.reg.connection.execute("SELECT count(*) FROM ticket_holds").fetchone()[0],1)
+                                        self.assertEqual(request("/attendee/cart-recover",cookie,{**retry,"hold_id":new_id()})[0],400)
+                                        status,html=request("/attendee/cart-recover",cookie,retry)
+                                        self.assertEqual(status,200);self.assertIn(b"Cart: added",html)
+                                        self.assertEqual(session.hold_ids,[reserve["request_id"]])
+                                    else:
+                                        status,html=request("/attendee/reserve",cookie,reserve);self.assertEqual(status,200);self.assertIn(b"Cart: added",html)
                                     self.assertEqual(request("/attendee/reserve",cookie,reserve)[0],200)
                                     self.assertIn(b"Remaining: 2",request("/registration")[1])
                                     # Render a second distinct ticket and use the actual
@@ -190,8 +223,14 @@ def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_
                                     from round4_cart_form_binding import Forms
                                     second=Forms(request("/attendee",cookie)[1]).forms["reserve"]
                                     second["quantity"]="1"
-                                    status,html=request("/attendee/reserve",cookie,second)
-                                    self.assertEqual(status,200)
+                                    if lost_add:
+                                        with patch.object(client,"command",side_effect=lose_add):
+                                            self.assertEqual(request("/attendee/reserve",cookie,second)[0],503)
+                                        status,html=request("/attendee",cookie);self.assertEqual(status,200)
+                                        self.assertEqual(Forms(html).forms["cart-recover"]["hold_id"],second["request_id"])
+                                    else:
+                                        status,html=request("/attendee/reserve",cookie,second)
+                                        self.assertEqual(status,200)
                                     removal=Forms(html).forms["cart-remove"]
                                     self.assertEqual(removal["hold_id"],second["request_id"])
                                     self.assertIn(b"Remaining: 1",request("/registration")[1])

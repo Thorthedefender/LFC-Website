@@ -2,7 +2,7 @@
 from html.parser import HTMLParser
 from types import SimpleNamespace
 from unittest import TestCase, main
-from website.integration.attendee_workflow import dispatch,CART_ORDERED,CART_UNKNOWN
+from website.integration.attendee_workflow import dispatch,CART_ORDERED,CART_UNKNOWN,CART_PENDING
 from website.integration.attendee_sessions import AttendeeSession
 from website.presentation.registration import account_page
 from lfc_foundation.security import SecretValue
@@ -143,4 +143,76 @@ class CartForms(TestCase):
     def test_mismatched_checkout_response_is_not_success(self):
         self.p.command=lambda *args:{"state":"confirmed","cart_id":new_id(),"order_id":self.s.order_id}
         with self.assertRaises(ValueError):self.act("checkout",self.forms()["checkout"])
+    def test_unacknowledged_add_keeps_exact_pending_and_blocks_checkout(self):
+        self.s.hold_ids=[]
+        self.p.state=None
+        base=self.p.command
+        self.p.command=lambda token,name,body: ({"orders":[]} if name=="history" else
+            {"state":"added","unexpected":True} if name=="cart-add" else base(token,name,body))
+        fields=self.forms(None)["reserve"];fields["quantity"]="1"
+        self.assertIn("attachment not confirmed",self.act("reserve",fields))
+        self.assertEqual(self.s.pending_hold_id,fields["request_id"])
+        pending=self.forms(None)
+        self.assertNotIn("reserve",pending);self.assertNotIn("checkout",pending);self.assertNotIn("new-cart",pending)
+        self.assertEqual(pending["cart-recover"]["hold_id"],fields["request_id"])
+        before=len(self.p.calls)
+        for action in ("checkout","new-cart"):
+            self.assertEqual(self.act(action,{"csrf":self.s.csrf,"cart_id":self.s.cart_id}),CART_PENDING)
+        self.assertEqual(self.act("reserve",fields),CART_PENDING)
+        with self.assertRaises(ValueError):
+            self.act("cart-recover",{**pending["cart-recover"],"hold_id":new_id()})
+        self.assertEqual(len(self.p.calls),before)
+        self.p.command=lambda token,name,body:{"orders":[]} if name=="history" else base(token,name,body)
+        self.assertEqual(self.act("cart-recover",pending["cart-recover"]),"Cart: added")
+        self.assertEqual([name for name,_ in self.p.calls[before:]],["cart-create","cart-add"])
+        self.assertEqual(self.s.hold_ids,[fields["request_id"]]);self.assertIsNone(self.s.pending_hold_id)
+        with self.assertRaises(ValueError):self.act("cart-recover",pending["cart-recover"])
+
+    def test_lost_cart_create_retains_recovery_and_stale_cart_is_denied(self):
+        self.s.hold_ids=[]
+        fields=self.forms(None)["reserve"];fields["quantity"]="1"
+        base=self.p.command
+        def lost(token,name,body):
+            if name=="history":return {"orders":[]}
+            if name=="cart-create":raise RuntimeError("Synthetic response loss")
+            return base(token,name,body)
+        self.p.command=lost
+        with self.assertRaises(RuntimeError):self.act("reserve",fields)
+        retry=self.forms(None)["cart-recover"]
+        self.assertEqual(retry["hold_id"],fields["request_id"])
+        self.assertEqual(self.act("cart-recover",{**retry,"cart_id":new_id()}),"Cart changed. Refresh your account before retrying.")
+        self.assertEqual(self.s.pending_hold_id,retry["hold_id"])
+        self.p.command=lambda token,name,body:{"orders":[]} if name=="history" else base(token,name,body)
+        self.assertEqual(self.act("cart-recover",retry),"Cart: added")
+        self.assertIsNone(self.s.pending_hold_id)
+
+    def test_pending_removal_unknown_and_unattached_outcomes(self):
+        self.s.pending_hold_id=new_id()
+        fields=self.forms(None)["cart-remove"]
+        self.assertEqual(fields["hold_id"],self.s.pending_hold_id)
+        old=self.s.pending_hold_id
+        base=self.p.command
+        self.p.command=lambda token,name,body:{"state":"unavailable"} if name=="cart-remove" else base(token,name,body)
+        self.assertIn("not confirmed",self.act("cart-remove",fields))
+        self.assertEqual(self.s.pending_hold_id,old)
+        self.p.command=lambda token,name,body:{"state":"not-found"} if name=="cart-remove" else base(token,name,body)
+        self.assertIn("may remain held until expiry",self.act("cart-remove",fields))
+        self.assertIsNone(self.s.pending_hold_id)
+        self.assertNotIn(old,self.s.hold_ids)
+        self.assertIn("checkout",self.forms(None))
+
+    def test_pending_recovery_requires_complete_open_history_and_training_route(self):
+        from website.private_attendee_bench import POSTS
+        self.assertIn("/attendee/cart-recover",POSTS)
+        self.s.pending_hold_id=new_id()
+        form=self.forms(None)["cart-recover"]
+        self.p.command=lambda *args:{"orders":[],"truncated":True}
+        self.assertEqual(self.act("cart-recover",form),CART_UNKNOWN)
+        self.assertEqual(self.s.pending_hold_id,form["hold_id"])
+        self.p.command=Provider(self.s).command
+        self.assertEqual(self.act("cart-recover",form),CART_ORDERED)
+        profile={"profile":{"attendee_id":self.s.profile_id,"revision":0,"display_name":"Fixture"}}
+        training=Forms(account_page(self.s,{"orders":[]},{"tiers":[]},profile,training_only=True)).forms
+        self.assertEqual(training["cart-recover"]["hold_id"],self.s.pending_hold_id)
+        self.assertNotIn("reserve",training)
 if __name__=="__main__":main()
