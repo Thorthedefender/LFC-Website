@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from http.server import HTTPServer
 
 from lfc_foundation.security import TlsServerPolicy
-from .http_server import Handler, LocalServer
+from .http_server import Handler, LocalServer, SCOPED_LISTING
 from .runtime import WebsiteRuntime
 
 
@@ -87,9 +87,10 @@ class PublicBenchHandler(Handler):
         path = parsed.path
         if parsed.scheme or parsed.netloc or parsed.fragment:
             return self._deny()
-        if parsed.query and path not in ("/search", "/schedule"):
+        listing=SCOPED_LISTING.fullmatch(path)
+        if parsed.query and path not in ("/search", "/schedule") and not (listing and listing.group(3) in ("schedule","vendors")):
             return self._deny()
-        if path not in STATIC and path not in self.server.assets and not EVENT.fullmatch(path):
+        if path not in STATIC and path not in self.server.assets and not EVENT.fullmatch(path) and not listing:
             return self._deny()
         # The inherited renderer uses exact path matches for assets and published pages.
         return super().do_GET()

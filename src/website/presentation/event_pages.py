@@ -32,7 +32,7 @@ def event_page(store,scope,section="event-home"):
     nav='<nav aria-label="Event information" class="event-nav"><ul>'+''.join(available)+'</ul></nav>'
     content='<article>'+''.join("<p>"+escape(line)+"</p>" for line in value["body"].splitlines() if line.strip())+'</article>'
     notices='<p class="notice">Event information is editorial. The official schedule and ticket availability are provided by the owning services when connected.</p>'
-    return layout(event_path(scope),value["title"],nav+content+notices)
+    return layout(event_path(scope),value["title"],nav+content+notices,event_root=event_path(scope))
 
 
 def organization_page():

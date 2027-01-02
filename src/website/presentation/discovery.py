@@ -24,18 +24,15 @@ def records(store,staff_public):
         for index,scope in enumerate(staff_public.scopes):
             try:program=staff_public.projection(scope)
             except Exception:unavailable=True;continue
-            # Existing generic schedule/vendor routes resolve only the first
-            # configured event. Secondary editorial pages have scoped routes,
-            # but do not advertise secondary listings under the wrong event.
-            if index == 0:
-                for row in program["items"]:
-                    result.append(("/schedule",row["title"],row["summary"]))
-                try:
-                    vendors=staff_public.projection(scope,"vendors")
-                    for row in vendors["vendors"]:result.append(("/vendors",row["name"],row["kind"]))
-                except Exception:unavailable=True
-            else:
-                unavailable=True
+            # Keep legacy primary links, and give every secondary published
+            # convention its exact routable listing paths. No fallback.
+            prefix="" if index==0 else f"/events/{scope.org_id}/{scope.event_id}"
+            for row in program["items"]:
+                result.append((prefix+"/schedule",row["title"],row["summary"]))
+            try:
+                vendors=staff_public.projection(scope,"vendors")
+                for row in vendors["vendors"]:result.append((prefix+"/vendors",row["name"],row["kind"]))
+            except Exception:unavailable=True
             if store is not None and verify_schema(store):
                 rows=store.connection.execute("SELECT p.slug,r.title,r.body FROM editorial_pages p JOIN editorial_revisions r "
                     "ON p.id=r.page_id AND p.published_revision=r.revision AND p.org_id=r.org_id AND p.event_id=r.event_id "

@@ -46,7 +46,7 @@ class PublicDiscoveryScope(unittest.TestCase):
             db.execute("INSERT INTO editorial_revisions VALUES(?,?,?,?,?,?,?,?)", (
                 page, 1, scope.org_id, scope.event_id, title, "Public fixture", uid(10), 1))
 
-    def test_secondary_generic_routes_never_point_to_primary_event(self):
+    def test_secondary_listings_have_exact_scoped_routes(self):
         self.seed(self.first, 1, "first-info", "First editorial")
         self.seed(self.second, 2, "second-info", "Second editorial")
         self.seed(self.second, 3, "second-draft", "Unpublished draft", published=False)
@@ -54,15 +54,20 @@ class PublicDiscoveryScope(unittest.TestCase):
         entries, partial = records(self.store, provider)
         self.assertIn(("/schedule", "First panel", "Public program"), entries)
         self.assertIn(("/vendors", "First vendor", "dealer"), entries)
-        self.assertFalse(any(title in ("Second panel", "Second vendor", "Unpublished draft") for _,title,_ in entries))
+        root=f"/events/{self.second.org_id}/{self.second.event_id}"
+        self.assertIn((root+"/schedule","Second panel","Public program"),entries)
+        self.assertIn((root+"/vendors","Second vendor","dealer"),entries)
+        self.assertFalse(any(title=="Unpublished draft" or (path in ("/schedule","/vendors") and title.startswith("Second")) for path,title,_ in entries))
         self.assertIn((f"/events/{self.second.org_id}/{self.second.event_id}/pages/second-info",
                        "Second editorial", "Public fixture"), entries)
-        self.assertTrue(partial)
-        self.assertNotIn((self.second, "vendors"), provider.calls)
+        self.assertFalse(partial)
+        self.assertIn((self.second, "vendors"), provider.calls)
         page = search_page("Second", entries, partial).decode()
         self.assertIn("Second editorial", page)
-        self.assertNotIn("Second panel", page)
-        self.assertIn("Some public content unavailable or omitted.", page)
+        self.assertIn('href="'+root+'/schedule">Second panel',page)
+        self.assertIn('href="'+root+'/vendors">Second vendor',page)
+        self.assertNotIn("Some public content unavailable or omitted.",page)
+        self.assertIn((root+"/schedule").encode(),sitemap("https://example.invalid",entries))
 
     def test_single_event_projection_complete_and_links_match(self):
         self.seed(self.first, 1, "first-info", "First editorial")
@@ -81,7 +86,10 @@ class PublicDiscoveryScope(unittest.TestCase):
         provider = PublicStaffFixture((self.first, self.second), unavailable=(self.first,))
         entries, partial = records(self.store, provider)
         self.assertTrue(partial)
-        self.assertFalse(any(title in ("First panel", "First vendor", "First editorial", "Second panel", "Second vendor") for _,title,_ in entries))
+        self.assertFalse(any(title in ("First panel", "First vendor", "First editorial") for _,title,_ in entries))
+        root=f"/events/{self.second.org_id}/{self.second.event_id}"
+        self.assertIn((root+"/schedule","Second panel","Public program"),entries)
+        self.assertIn((root+"/vendors","Second vendor","dealer"),entries)
         self.assertTrue(any(title == "Second editorial" for _,title,_ in entries))
 
     def test_search_result_bound_reported_without_false_full_coverage(self):

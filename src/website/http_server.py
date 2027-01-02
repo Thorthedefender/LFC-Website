@@ -6,6 +6,7 @@ from .integration.notice_workspace import invoke as invoke_notice,COMMANDS as NO
 from http.server import HTTPServer,BaseHTTPRequestHandler
 import json
 from lfc_foundation.security import TlsServerPolicy
+from lfc_foundation.communication import CommunicationError
 
 from importlib.resources import files
 from .presentation.pages import public_page, restricted_page, editorial_page, layout
@@ -42,6 +43,8 @@ from .editorial.authority import Scope
 from .editorial.service import public_view
 
 
+
+SCOPED_LISTING=re.compile(r"/events/([a-f0-9-]{36})/([a-f0-9-]{36})/(schedule|vendors|panels)")
 
 def layout_unavailable_registration():
     return layout("/registration","Ticket availability","<p>No current ticket data. Registration is unavailable.</p>",status="Registration unavailable")
@@ -117,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 parsed=urlsplit(self.path)
                 path=parsed.path
-                if path in {p[0] for p in STATIC} or path=="/search" or re.fullmatch(r"/events/[a-f0-9-]{36}/[a-f0-9-]{36}(?:/(?:pages|info)/[a-z0-9-]{1,80})?",path):
+                if path in {p[0] for p in STATIC} or path=="/search" or SCOPED_LISTING.fullmatch(path) or re.fullmatch(r"/events/[a-f0-9-]{36}/[a-f0-9-]{36}(?:/(?:pages|info)/[a-z0-9-]{1,80})?",path):
                     origin=self.server.public_origin
                     canonical=('<link rel="canonical" href="'+html_escape(origin+path,quote=True)+'">').encode()
                     payload=payload.replace(b"</head>",canonical+b"</head>",1)
@@ -220,6 +223,33 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(200,payload,content_type)
         try:parsed=urlsplit(self.path)
         except ValueError:return self._json(400,{"code":"INVALID_PATH"})
+        scoped=SCOPED_LISTING.fullmatch(parsed.path)
+        if scoped:
+            if parsed.scheme or parsed.netloc or parsed.fragment:return self._json(400,{"code":"INVALID_PATH"})
+            org,event,kind=scoped.groups()
+            try:scope=Scope(org,event)
+            except ValueError:return self._json(404,{"code":"NOT_FOUND"})
+            provider=self.server.staff_public
+            if provider is None or scope not in provider.scopes:return self._json(404,{"code":"NOT_FOUND"})
+            try:
+                if kind=="schedule":filters=parse_schedule_query(parsed.query)
+                elif kind=="vendors":filters=parse_vendor_query(parsed.query)
+                elif parsed.query:raise ValueError("INVALID_FILTER")
+            except ValueError:return self._json(400,{"code":"INVALID_FILTER"})
+            root=f"/events/{org}/{event}"
+            try:
+                program=provider.projection(scope)
+                vendors=provider.projection(scope,"vendors") if kind=="vendors" else None
+            except CommunicationError as exc:
+                if exc.status==404:return self._json(404,{"code":"NOT_FOUND"})
+                return self._json(503,{"code":"UNAVAILABLE"})
+            except Exception:return self._json(503,{"code":"UNAVAILABLE"})
+            try:
+                if kind=="schedule":page=schedule_page(program,*filters,event_root=root)
+                elif kind=="vendors":page=vendor_page(vendors,*filters,event_root=root,event_label=program["event_label"])
+                else:page=panel_page(program,event_root=root)
+            except ValueError:return self._json(400,{"code":"INVALID_FILTER"})
+            return self.respond(200,page,"text/html; charset=utf-8")
         if parsed.path=="/schedule" and self.server.staff_public is not None:
             try:
                 if parsed.scheme or parsed.netloc or parsed.fragment or len(parsed.query)>500:raise ValueError("Invalid query")

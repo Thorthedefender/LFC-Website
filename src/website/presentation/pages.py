@@ -4,11 +4,18 @@ from html import escape
 PUBLIC_ROUTES = {"/": "Home", "/schedule": "Schedule", "/about": "About LFC", "/registration": "Tickets", "/news": "News", "/vendors": "Vendors", "/panels": "Panels", "/search": "Search"}
 
 
-def layout(path, title, content, *, realm="public", status=None, training_only=False, training_staff=False):
+def layout(path, title, content, *, realm="public", status=None, training_only=False, training_staff=False, event_root=None):
     if realm not in ("public","staff","attendee"):
         raise ValueError("Invalid realm")
-    links="".join('<li><a href="'+route+'"'+(' aria-current="page"' if path==route else '')+'>'+label+'</a></li>'
-                  for route,label in PUBLIC_ROUTES.items()) if realm=="public" else '<li><a href="/">Public home</a></li>'
+    routes=PUBLIC_ROUTES
+    if event_root is not None:
+        # Scope the public listings, but do not imply that the existing
+        # primary registration/news routes follow a secondary convention.
+        routes={(event_root+route if route in ("/schedule","/vendors","/panels") else route):
+                ("Primary convention "+label.lower() if route in ("/registration","/news") else label)
+                for route,label in PUBLIC_ROUTES.items()}
+    links="".join('<li><a href="'+escape(route,quote=True)+'"'+(' aria-current="page"' if path==route else '')+'>'+escape(label)+'</a></li>'
+                  for route,label in routes.items()) if realm=="public" else '<li><a href="/">Public home</a></li>'
     if training_only:
         links="".join('<li><a href="'+route+'"'+(' aria-current="page"' if path==route else '')+'>'+label+'</a></li>'
                       for route,label in (("/", "Training home"),("/registration","Free tickets"),("/attendee","Attendee account" if training_staff else "My account"))+((("/staff","Staff account"),) if training_staff else ()))

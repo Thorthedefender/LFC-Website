@@ -30,7 +30,8 @@ def parse_schedule_query(raw):
     return room,zone,_keyword(query.get("q",[""])[0])
 
 
-def schedule_page(view,room="",zone="America/Chicago",keyword=""):
+def schedule_page(view,room="",zone="America/Chicago",keyword="",*,event_root=None):
+    route=(event_root or "")+"/schedule"
     if zone not in ZONES or type(room) is not str or len(room)>100:raise ValueError("INVALID_FILTER")
     keyword=_keyword(keyword)
     tokens=normalize("NFC",keyword).casefold().split()
@@ -41,7 +42,7 @@ def schedule_page(view,room="",zone="America/Chicago",keyword=""):
         values={"zone":selected_zone}
         if selected_room:values["room"]=selected_room
         if search:values["q"]=search
-        return "/schedule?"+escape(urlencode(values),quote=True)
+        return escape(route,quote=True)+"?"+escape(urlencode(values),quote=True)
     rooms=sorted({item["room"] for item in view["items"]})
     if room and room not in rooms:raise ValueError("INVALID_ROOM")
     local_zone=ZoneInfo(zone)
@@ -64,7 +65,7 @@ def schedule_page(view,room="",zone="America/Chicago",keyword=""):
         day=parse_timestamp(item["starts_at"]).astimezone(local_zone).date().isoformat()
         days.setdefault(day,[]).append(item)
     contents='<p>'+escape(view["event_label"])+'</p><p>'+time_element(view["starts_at"])+' to '+time_element(view["ends_at"])+'</p><p>Times shown in '+escape(zone)+'. '+zone_links+'</p><nav aria-label="Filter by room"><ul>'+''.join(filter_links)+'</ul></nav>'
-    contents+='<form method="get" action="/schedule"><label for="schedule-keyword">Search published sessions</label><input type="search" id="schedule-keyword" name="q" maxlength="100" value="'+escape(keyword,quote=True)+'"><input type="hidden" name="room" value="'+escape(room,quote=True)+'"><input type="hidden" name="zone" value="'+escape(zone,quote=True)+'"><button type="submit">Search schedule</button></form>'
+    contents+='<form method="get" action="'+escape(route,quote=True)+'"><label for="schedule-keyword">Search published sessions</label><input type="search" id="schedule-keyword" name="q" maxlength="100" value="'+escape(keyword,quote=True)+'"><input type="hidden" name="room" value="'+escape(room,quote=True)+'"><input type="hidden" name="zone" value="'+escape(zone,quote=True)+'"><button type="submit">Search schedule</button></form>'
     if keyword:contents+='<p><a href="'+link(room,zone,"")+'">Clear search</a></p>'
     contents+='<p>Sessions shown: '+str(len(visible))+'</p>'
     if days:
@@ -78,7 +79,7 @@ def schedule_page(view,room="",zone="America/Chicago",keyword=""):
     if not days:
         contents+=('<p>No published sessions match your search.</p>' if keyword and view["items"] else '<p>No published sessions currently available.</p>')
     contents+='</section>'
-    return layout("/schedule","Event schedule",contents,status="Current Staff-System publication")
+    return layout(route,"Event schedule",contents,status="Current Staff-System publication",event_root=event_root)
 
 
 def staff_dashboard(view,session=None,context=None,now=0,notice=None,*,admission_observation=None):
