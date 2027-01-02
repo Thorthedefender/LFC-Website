@@ -149,6 +149,33 @@ class ReceiptBreakdown(unittest.TestCase):
         self.assertNotIn('action="/attendee/order-badge"',result)
         self.assertNotIn("Badge choices unavailable; refresh this order.",result)
 
+    def test_current_badge_shortcut_requires_two_coherent_owning_observations(self):
+        from website.integration.receipt_review import confirmed_badge_rows
+        from website.presentation.registration import account_page
+        from website.integration.attendee_sessions import AttendeeSession
+        session=AttendeeSession(None,None,"fixture",1800000300,order_id=ORDER,hold_ids=[TIER])
+        session.reg_session=SimpleNamespace(reveal_text=lambda:"fixture")
+        profile={"profile":{"attendee_id":session.profile_id,"display_name":"Fixture","revision":0}}
+        history={"orders":[{"order_id":ORDER,"state":"confirmed","total_minor":2250}],"truncated":False}
+        rows={"order_id":ORDER,"state":"confirmed","lines":[{"hold_id":HOLD,"quantity":2}]}
+        provider=SimpleNamespace(receipt=lambda *args:payload(),command=lambda *args:rows)
+        choices=confirmed_badge_rows(provider,session,ORDER)
+        self.assertEqual(choices,rows["lines"])
+        page=account_page(session,history,{"tiers":[]},profile,badge_rows=choices).decode()
+        self.assertIn('name="hold_id" value="'+HOLD+'"',page)
+        self.assertNotIn('name="hold_id" value="'+TIER+'"',page)
+        self.assertEqual(session.hold_ids,[TIER])
+        self.assertNotIn('action="/attendee/badge"',account_page(session,history,{"tiers":[]},profile).decode())
+        for invalid in (dict(rows,order_id=TIER),dict(rows,state="pending"),
+                        dict(rows,lines=[{"hold_id":HOLD,"quantity":1}])):
+            provider.command=lambda *args:invalid
+            self.assertIsNone(confirmed_badge_rows(provider,session,ORDER))
+        provider.command=lambda *args:rows
+        provider.receipt=lambda *args:dict(payload(),refunded_minor=500,net_paid_minor=1750)
+        self.assertIsNone(confirmed_badge_rows(provider,session,ORDER))
+        provider.receipt=lambda *args:payload(pending=True)
+        self.assertIsNone(confirmed_badge_rows(provider,session,ORDER))
+
     def test_no_line_items_explicit(self):
         value=payload(training=True);value["items"]=[]
         self.assertIn("No recorded receipt line items.",render(value))

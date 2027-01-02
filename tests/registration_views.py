@@ -35,7 +35,7 @@ def run(candidate,staff_package,reg_package):
     return run_suite(candidate,staff_package,reg_package,expected_migrations=list(range(1,11)))
 
 
-def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_retry=False,closed_cart_guard=False):
+def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_retry=False,closed_cart_guard=False,delayed_removal=False):
     """Local fixture only; caller verifies exact package or source inputs."""
     with verified_foundation(candidate) as (_,assets):
         sys.path.insert(0,str(staff_package));sys.path.insert(0,str(reg_package))
@@ -208,13 +208,14 @@ def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_
                                             self.assertEqual(request("/attendee/cart-remove",cookie,removal)[0],503)
                                         self.assertIn(second["request_id"],session.hold_ids)
                                         self.assertIn(b"Remaining: 2",request("/registration")[1])
-                                    status,html=request("/attendee/cart-remove",cookie,removal)
-                                    self.assertEqual(status,200);self.assertIn(b"Cart item removed.",html)
-                                    self.assertNotIn(second["request_id"],session.hold_ids)
-                                    self.assertIn(b"Remaining: 2",request("/registration")[1])
-                                    status,html=request("/attendee/cart-remove",cookie,removal)
-                                    self.assertEqual(status,200);self.assertIn(b"Cart item no longer listed.",html)
-                                    self.assertEqual(len(session.hold_ids),1)
+                                    if not delayed_removal:
+                                        status,html=request("/attendee/cart-remove",cookie,removal)
+                                        self.assertEqual(status,200);self.assertIn(b"Cart item removed.",html)
+                                        self.assertNotIn(second["request_id"],session.hold_ids)
+                                        self.assertIn(b"Remaining: 2",request("/registration")[1])
+                                        status,html=request("/attendee/cart-remove",cookie,removal)
+                                        self.assertEqual(status,200);self.assertIn(b"Cart item no longer listed.",html)
+                                        self.assertEqual(len(session.hold_ids),1)
                                     if closed_cart_guard:
                                         stale_reserve=Forms(request("/attendee",cookie)[1]).forms["reserve"]
                                         stale_reserve["quantity"]="1"
@@ -237,6 +238,33 @@ def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_
                                     self.assertEqual(session.cart_id,old_cart)
                                     status,html=request("/attendee/test-payment",cookie,{"csrf":csrf,"cart_id":session.cart_id})
                                     self.assertEqual(status,200);self.assertIn(b"Synthetic payment: captured",html)
+                                    if delayed_removal:
+                                        self.assertIn(second["request_id"],session.hold_ids)
+                                        # Current badge form must come from the actual owning order,
+                                        # not a stale local cart list after a lost removal reply.
+                                        form=Forms(html).forms["badge"]
+                                        self.assertEqual(form["hold_id"],reserve["request_id"])
+                                        self.assertNotIn(second["request_id"].encode(),html)
+                                        before_badges=self.reg.connection.execute("SELECT count(*) FROM badges").fetchone()[0]
+                                        self.assertEqual(request("/attendee/badge",cookie,{**form,"hold_id":second["request_id"]})[0],400)
+                                        self.assertEqual(self.reg.connection.execute("SELECT count(*) FROM badges").fetchone()[0],before_badges)
+                                        original=client.command
+                                        def malformed(proof,action,body):
+                                            result=original(proof,action,body)
+                                            if action=="order-lines":return dict(result,order_id=new_id())
+                                            return result
+                                        from unittest.mock import patch
+                                        with patch.object(client,"command",side_effect=malformed):
+                                            code,held=request("/attendee",cookie)
+                                            self.assertEqual(code,200)
+                                            self.assertNotIn("badge",Forms(held).forms)
+                                            self.assertIn(b"Badge choices unavailable",held)
+                                            self.assertEqual(request("/attendee/badge",cookie,form)[0],400)
+                                        self.assertEqual(self.reg.connection.execute("SELECT count(*) FROM badges").fetchone()[0],before_badges)
+                                        status,html=request("/attendee/cart-remove",cookie,removal)
+                                        self.assertEqual(status,200);self.assertIn(b"Cart item removed.",html)
+                                        self.assertNotIn(second["request_id"],session.hold_ids)
+                                        self.assertEqual(Forms(html).forms["badge"]["hold_id"],reserve["request_id"])
                                     if closed_cart_guard:
                                         status,stale_html=request("/attendee/reserve",cookie,stale_reserve)
                                         self.assertEqual(status,200)

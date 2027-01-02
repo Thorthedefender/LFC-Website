@@ -45,7 +45,8 @@ class CartForms(TestCase):
         s=self.s
         return Forms(account_page(s,{"orders":[{"order_id":s.order_id,"state":state,"total_minor":0}] if state else []},
             {"tiers":[{"tier_id":self.tier,"name":"Fixture","price_minor":0,"remaining":3,"eligibility":"verified-attendee"}]},
-            {"profile":{"attendee_id":s.profile_id,"revision":0,"display_name":"Fixture"}},training_only=False)).forms
+            {"profile":{"attendee_id":s.profile_id,"revision":0,"display_name":"Fixture"}},training_only=False,
+            badge_rows=[{"hold_id":h,"quantity":1} for h in s.hold_ids] if state=="confirmed" else None)).forms
     def act(self,action,fields):return dispatch(self.p,self.s,action,fields)
     def test_old_page_never_dispatches_to_new_cart(self):
         old=self.forms();old["reserve"]=self.forms(None)["reserve"];pay=self.forms("pending")["test-payment"]

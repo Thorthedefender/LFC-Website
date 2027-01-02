@@ -30,7 +30,8 @@ from .integration.console import ConsoleDenied
 from .integration.staff import PublicStaffClient
 from .integration.staff_sessions import StaffSessions
 from .integration.attendee_sessions import AttendeeSessions,COOKIE as ATTENDEE_COOKIE
-from .integration.attendee_workflow import dispatch,CART_CHANGED
+from .integration.attendee_workflow import dispatch,CART_CHANGED,cart_history
+from .integration.receipt_review import confirmed_badge_rows
 from .integration.local_login import LocalAttendeeLogin,ROUTES as LOCAL_LOGIN_ROUTES
 from .integration.registration import RegistrationClient
 from .presentation.registration import catalog_page,account_page,receipt_page,badge_page
@@ -346,8 +347,13 @@ class Handler(BaseHTTPRequestHandler):
             catalog=self.server.registration.catalog()
             profile=self.server.registration.command(session.token,"profile-current",session.bind())
             if profile.get("profile"):session.profile_id=profile["profile"]["attendee_id"]
+            _,current,_=cart_history(history,session.order_id)
+            badge_rows=None
+            if current is not None and current["state"]=="confirmed":
+                try:badge_rows=confirmed_badge_rows(self.server.registration,session,session.order_id)
+                except Exception:pass # Hold only badge shortcuts; keep history and receipt link available.
             return account_page(session,history,catalog,profile,notice=notice,local_credentials=self.server.attendee_login is not None,training_only=self.server.training_only,
-                                recovery_enabled=getattr(self.server,"attendee_recovery",None) is not None)
+                                recovery_enabled=getattr(self.server,"attendee_recovery",None) is not None,badge_rows=badge_rows)
 
     def staff_post(self,section):
         if (not self.server.secure or self.server.staff_sessions is None or self.server.staff_sessions.console is None

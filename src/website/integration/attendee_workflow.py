@@ -1,6 +1,7 @@
 """Server-side attendee action adapter with exact form fields and CSRF."""
 from hmac import compare_digest
 from lfc_foundation.values import parse_id,new_id
+from .receipt_review import confirmed_badge_rows
 
 CART_ACTIONS=frozenset(("reserve","cart-remove","checkout","new-cart","test-payment","badge"))
 CART_CHANGED="Cart changed. Refresh your account before retrying."
@@ -122,7 +123,9 @@ def dispatch(client,session,action,fields):
             return "Synthetic payment: "+str(result.get("state","unavailable"))
         if action=="badge":
             parse_id(body["hold_id"])
-            if body["hold_id"] not in session.hold_ids:raise ValueError("HOLD_MISMATCH")
+            rows=confirmed_badge_rows(client,session,session.order_id)
+            if not rows or not any(row["hold_id"]==body["hold_id"] for row in rows):
+                raise ValueError("HOLD_MISMATCH")
             return call("badge-issue",{"order_id":session.order_id,"hold_id":body["hold_id"],"slot":1})
         if action=="logout":return "signed-out"
         raise ValueError("INVALID_FORM")
