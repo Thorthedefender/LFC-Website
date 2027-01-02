@@ -3,6 +3,7 @@ from html import escape
 from lfc_foundation.values import new_id,parse_id
 from .pages import layout
 from .badge_qr import badge_qr
+from ..integration.attendee_workflow import cart_history,CART_ORDERED,CART_UNKNOWN
 
 
 def money(minor):
@@ -41,6 +42,8 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
     csrf=session.csrf
     cart_fields=hidden("cart_id",parse_id(session.cart_id)) if profile_view.get("profile") is not None else ""
     profile=profile_view.get("profile");consents=profile_view.get("consents",[])
+    rows,current,limited=cart_history(history,session.order_id)
+    cart_open=current is None and not limited
     if profile is None:
         body=form("profile",csrf,'<label for="display-name">Display name</label><input id="display-name" required maxlength="100" name="display_name">',"Create event profile")
     else:
@@ -63,10 +66,12 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
     body+='<section><h2>Reserve free training tickets</h2>' if training_only else '<section><h2>Reserve tickets</h2>'
     if profile is None:
         body+='<p role="status">Create your event profile before reserving tickets. <a href="#display-name">Go to event profile</a>.</p>'
+    if profile is not None and not cart_open:
+        body+='<p role="status">'+escape(CART_ORDERED if current is not None else CART_UNKNOWN)+'</p>'
     if not catalog["tiers"]:body+='<p>No tickets currently listed.</p>'
     for t in catalog["tiers"]:
         body+='<article><h3>'+escape(t["name"])+'</h3><p>'+('Free' if training_only else money(t["price_minor"]))+' · '+str(t["remaining"])+' remaining</p>'+ticket_identity(t)
-        if t["remaining"]>0 and profile is not None:
+        if t["remaining"]>0 and profile is not None and cart_open:
             # Every rendered form owns a stable replay identifier; Reg validates scope and capacity.
             req=new_id();limit=min(10,t["remaining"])
             body+=form("reserve",csrf,cart_fields+hidden("tier_id",t["tier_id"])+hidden("request_id",req)+
@@ -74,13 +79,11 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
                 '<p id="help-'+req+'">Up to '+str(limit)+(' ticket' if limit==1 else ' tickets')+' per request. Current availability is rechecked by Registration-System.</p>',"Reserve and add to cart")
         elif t["remaining"]==0:body+='<p>Currently no tickets available.</p>'
         body+='</article>'
-    rows=history.get("orders",[])
-    if type(rows) is not list or len(rows)>100:raise ValueError("INVALID_HISTORY")
     body+='</section><section><h2>Current cart</h2><p>Reservation and final amounts are verified by Registration-System.</p>'
     if profile is not None:
         # These references are transient browser-session acknowledgements,
         # not a live quantity/price projection. Reg owns removal and release.
-        if history.get("truncated") is not True and not any(r["order_id"]==session.order_id for r in rows):
+        if cart_open:
             for hold in session.hold_ids:
                 ref=parse_id(hold)
                 body+='<article><p>Reserved item reference: <code>'+escape(ref)+'</code></p>'+form("cart-remove",csrf,cart_fields+hidden("hold_id",ref),"Remove reserved item")+'</article>'
@@ -88,7 +91,6 @@ def account_page(session,history,catalog,profile_view,*,notice=None,local_creden
     else:body+='<p>Cart actions will be available after the event profile is created.</p>'
     body+='</section><section><h2>Registration history</h2>'
     body+='<p>Orders shown: '+str(len(rows))+'</p>'
-    limited=history.get("truncated") is True
     if limited:body+='<p role="status">Additional orders are omitted from this provider response.</p>'
     if not rows:body+='<p>No orders in this returned view.</p>' if limited else '<p>No orders yet.</p>'
     for row in rows:

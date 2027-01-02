@@ -35,7 +35,7 @@ def run(candidate,staff_package,reg_package):
     return run_suite(candidate,staff_package,reg_package,expected_migrations=list(range(1,11)))
 
 
-def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_retry=False):
+def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_retry=False,closed_cart_guard=False):
     """Local fixture only; caller verifies exact package or source inputs."""
     with verified_foundation(candidate) as (_,assets):
         sys.path.insert(0,str(staff_package));sys.path.insert(0,str(reg_package))
@@ -215,8 +215,19 @@ def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_
                                     status,html=request("/attendee/cart-remove",cookie,removal)
                                     self.assertEqual(status,200);self.assertIn(b"Cart item no longer listed.",html)
                                     self.assertEqual(len(session.hold_ids),1)
+                                    if closed_cart_guard:
+                                        stale_reserve=Forms(request("/attendee",cookie)[1]).forms["reserve"]
+                                        stale_reserve["quantity"]="1"
+                                        before_holds=self.reg.connection.execute("SELECT count(*) FROM ticket_holds").fetchone()[0]
                                     status,html=request("/attendee/checkout",cookie,{"csrf":csrf,"cart_id":session.cart_id})
                                     self.assertEqual(status,200);self.assertIn(b"Order: pending",html)
+                                    if closed_cart_guard:
+                                        status,stale_html=request("/attendee/reserve",cookie,stale_reserve)
+                                        self.assertEqual(self.reg.connection.execute("SELECT count(*) FROM ticket_holds").fetchone()[0],before_holds)
+                                        self.assertEqual(status,200)
+                                        self.assertIn(b"Remaining: 2",request("/registration")[1])
+                                        self.assertIn(b"Current cart already has an order",stale_html)
+                                        self.assertNotIn("reserve",Forms(html).forms)
                                     self.assertIn(b"Simulate test payment",html)
                                     self.assertEqual(request("/attendee/test-payment",cookie,{"csrf":csrf,"cart_id":session.cart_id,"card":"synthetic forbidden"})[0],400)
                                     # A pending order cannot be discarded by a concurrent tab.
@@ -226,6 +237,13 @@ def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_
                                     self.assertEqual(session.cart_id,old_cart)
                                     status,html=request("/attendee/test-payment",cookie,{"csrf":csrf,"cart_id":session.cart_id})
                                     self.assertEqual(status,200);self.assertIn(b"Synthetic payment: captured",html)
+                                    if closed_cart_guard:
+                                        status,stale_html=request("/attendee/reserve",cookie,stale_reserve)
+                                        self.assertEqual(status,200)
+                                        self.assertIn(b"Current cart already has an order",stale_html)
+                                        self.assertEqual(self.reg.connection.execute("SELECT count(*) FROM ticket_holds").fetchone()[0],before_holds)
+                                        self.assertIn(b"Remaining: 2",request("/registration")[1])
+                                        self.assertNotIn("reserve",Forms(html).forms)
                                     receipt=f"/attendee/orders/{session.order_id}"
                                     status,html=request(receipt,cookie);self.assertEqual(status,200);self.assertIn(b"Receipt available",html)
                                     status,html=request(receipt,other_cookie);self.assertNotEqual(status,200);self.assertNotIn(b"Receipt available",html)
@@ -247,6 +265,7 @@ def run_suite(candidate,staff_package,reg_package,*,expected_migrations,removal_
                                     self.assertEqual(status,200);self.assertIn(b"New cart ready",html)
                                     current_cart=session.cart_id
                                     self.assertNotEqual(current_cart,old_cart)
+                                    if closed_cart_guard:self.assertIn("reserve",Forms(html).forms)
                                     # Six old forms, including badge response handling, exercise the
                                     # real Website HTTP route instead of only calling dispatch.
                                     old_fields={"csrf":csrf,"cart_id":old_cart}

@@ -2,7 +2,7 @@
 from html.parser import HTMLParser
 from types import SimpleNamespace
 from unittest import TestCase, main
-from website.integration.attendee_workflow import dispatch
+from website.integration.attendee_workflow import dispatch,CART_ORDERED,CART_UNKNOWN
 from website.integration.attendee_sessions import AttendeeSession
 from website.presentation.registration import account_page
 from lfc_foundation.security import SecretValue
@@ -48,7 +48,7 @@ class CartForms(TestCase):
             {"profile":{"attendee_id":s.profile_id,"revision":0,"display_name":"Fixture"}},training_only=False)).forms
     def act(self,action,fields):return dispatch(self.p,self.s,action,fields)
     def test_old_page_never_dispatches_to_new_cart(self):
-        old=self.forms();pay=self.forms("pending")["test-payment"]
+        old=self.forms();old["reserve"]=self.forms(None)["reserve"];pay=self.forms("pending")["test-payment"]
         before=self.s.cart_id
         self.assertEqual(self.act("new-cart",old["new-cart"]),"New cart ready.")
         self.assertNotEqual(self.s.cart_id,before)
@@ -70,7 +70,7 @@ class CartForms(TestCase):
         self.assertEqual(self.p.calls[0][1]["cart_id"],self.s.cart_id)
         self.assertEqual(self.p.calls[0][1]["order_id"],self.s.order_id)
     def test_every_cart_form_carries_exact_cart_id(self):
-        rows=self.forms();rows["test-payment"]=self.forms("pending")["test-payment"]
+        rows=self.forms();rows["reserve"]=self.forms(None)["reserve"];rows["test-payment"]=self.forms("pending")["test-payment"]
         for a in ("checkout","new-cart","reserve","test-payment","badge"):
             self.assertEqual(rows[a]["cart_id"],self.s.cart_id)
     def test_open_cart_removal_exact_form_and_retry(self):
@@ -111,6 +111,34 @@ class CartForms(TestCase):
         self.p.state="pending";before=self.s.cart_id
         self.assertEqual(self.act("new-cart",self.forms("pending")["new-cart"]),"Current cart/order has unresolved holds or payment.")
         self.assertEqual(self.s.cart_id,before)
+    def test_checked_out_cart_has_no_reservation_form_and_old_form_is_safe(self):
+        stale=self.forms(None)["reserve"];stale["quantity"]="1"
+        for state in ("pending","confirmed","cancelled","expired"):
+            with self.subTest(state=state):
+                self.p.state=state;self.p.calls.clear()
+                self.assertNotIn("reserve",self.forms(state))
+                self.assertEqual(self.act("reserve",stale),CART_ORDERED)
+                self.assertEqual([name for name,_ in self.p.calls],["history"])
+    def test_limited_history_with_no_current_order_holds_reservation_and_rotation(self):
+        stale=self.forms(None)["reserve"];stale["quantity"]="1"
+        form=self.forms(None)["new-cart"]
+        before=self.s.cart_id;self.s.hold_ids=[]
+        self.p.command=lambda *args:{"orders":[],"truncated":True}
+        self.assertEqual(self.act("reserve",stale),CART_UNKNOWN)
+        self.assertEqual(self.act("new-cart",form),CART_UNKNOWN)
+        self.assertEqual(self.s.cart_id,before)
+        profile={"profile":{"attendee_id":self.s.profile_id,"revision":0,"display_name":"Fixture"}}
+        html=account_page(self.s,{"orders":[],"truncated":True},
+            {"tiers":[{"tier_id":self.tier,"name":"Fixture","price_minor":0,"remaining":3,"eligibility":"verified-attendee"}]},profile)
+        self.assertIn(CART_UNKNOWN.encode(),html)
+        self.assertNotIn("reserve",Forms(html).forms)
+    def test_duplicate_or_invalid_order_observation_denies_reserve(self):
+        stale=self.forms(None)["reserve"];stale["quantity"]="1"
+        row={"order_id":self.s.order_id,"state":"confirmed","total_minor":0}
+        for history in ({"orders":[row,row]},{"orders":[dict(row,state="unknown")]},{"orders":[],"truncated":"false"}):
+            with self.subTest(history=history):
+                self.p.command=lambda *args:history
+                with self.assertRaises(ValueError):self.act("reserve",stale)
     def test_mismatched_checkout_response_is_not_success(self):
         self.p.command=lambda *args:{"state":"confirmed","cart_id":new_id(),"order_id":self.s.order_id}
         with self.assertRaises(ValueError):self.act("checkout",self.forms()["checkout"])

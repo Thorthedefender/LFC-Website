@@ -4,6 +4,26 @@ from lfc_foundation.values import parse_id,new_id
 
 CART_ACTIONS=frozenset(("reserve","cart-remove","checkout","new-cart","test-payment","badge"))
 CART_CHANGED="Cart changed. Refresh your account before retrying."
+CART_ORDERED="Current cart already has an order. Review the order before reserving more tickets."
+CART_UNKNOWN="Current cart status is incomplete. Refresh Registration history before retrying."
+
+def cart_history(history,order_id):
+    """Recognize only an explicit owning current order or a complete absence."""
+    if type(history) is not dict or type(history.get("orders")) is not list or len(history["orders"])>100:
+        raise ValueError("INVALID_HISTORY")
+    limited=history.get("truncated",False)
+    if type(limited) is not bool:raise ValueError("INVALID_HISTORY")
+    rows=history["orders"]
+    seen=set();current=None
+    for row in rows:
+        if type(row) is not dict or row.get("state") not in ("pending","confirmed","expired","cancelled"):
+            raise ValueError("INVALID_HISTORY")
+        ref=parse_id(row.get("order_id"))
+        if ref in seen:raise ValueError("INVALID_HISTORY")
+        seen.add(ref)
+        if ref==order_id:current=row
+    return rows,current,limited
+
 
 FIELDS={"profile":{"display_name"},"profile-change":{"attendee_id","display_name","expected_revision"},
         "consent":{"attendee_id","purpose","state","policy_version","expected_revision"},
@@ -45,8 +65,8 @@ def dispatch(client,session,action,fields):
             result=client.portal_call(session.token,session.reg_session,"orders",body["order_id"],"cancel")
             return str(result["status_label"])
         if action=="new-cart":
-            history=call("history")
-            current=next((r for r in history["orders"] if r["order_id"]==session.order_id),None)
+            _,current,limited=cart_history(call("history"),session.order_id)
+            if current is None and limited:return CART_UNKNOWN
             if (current and current["state"]=="pending") or (current is None and session.hold_ids):
                 return "Current cart/order has unresolved holds or payment."
             session.cart_id,session.order_id,session.payment_id=new_id(),new_id(),new_id()
@@ -66,6 +86,13 @@ def dispatch(client,session,action,fields):
                 raise ValueError("INVALID_QUANTITY")
             quantity=int(body["quantity"])
             if not 1<=quantity<=10:raise ValueError("INVALID_QUANTITY")
+            # A stale tab can still carry the same cart ID after checkout.
+            # Read the owning order before creating a hold that cannot be
+            # attached to the checked-out cart. The session lock excludes
+            # concurrent checkout/rotation from this Website session.
+            _,current,limited=cart_history(call("history"),session.order_id)
+            if current is not None:return CART_ORDERED
+            if limited:return CART_UNKNOWN
             result=call("reserve",{"tier_id":body["tier_id"],"request_id":body["request_id"],"quantity":quantity,"discount_code":None})
             if result.get("status")!="held":return "Reservation: "+str(result.get("status","unavailable"))
             hold=result.get("reservation_id")
